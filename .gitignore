@@ -1,0 +1,9 @@
+node_modules/
+.next/
+out/
+.vercel/
+playwright-report/
+test-results/
+next-env.d.ts
+tsconfig.tsbuildinfo
+.vercel

@@ -1,0 +1,248 @@
+import { actorPositions, actors, actorsById, dinnerSeat, dinnerTable, parkGate, penguinPark } from './actors';
+import { discoveries, places, type Place } from './config';
+import { surprisePlaza } from './surprise';
+import { car, clearInput, liveView, useGame } from './state';
+
+export type Point = { x: number; z: number };
+export const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
+export const bounds = { left: -34, right: 96, front: 32, back: -53 };
+export const roads = [
+  { x: 31, z: 10, w: 124, d: 6 }, { x: 31, z: -45, w: 124, d: 5 },
+  { x: 0, z: -17.5, w: 6, d: 55 }, { x: 62, z: -17.5, w: 6, d: 55 },
+  { x: -27, z: -17.5, w: 5, d: 55 }, { x: 90, z: -17.5, w: 5, d: 55 },
+  { x: 31, z: 22, w: 124, d: 5 }, { x: 31, z: 16, w: 5, d: 13 },
+];
+export const lap = [[0, 10], [62, 10], [90, 10], [90, -45], [62, -45], [0, -45], [-27, -45], [-27, 10]] as const;
+export const buildings = [
+  [-22, 1, 3], [-27, 4, 3], [-22, 7, 3], [26, -20, 4], [28, -32, 4], [38, 7, 2], [42, 7, 2],
+  [77, 4, 3], [84, 3, 3], [87, -8, 3], [41, -4, 3], [38, -11, 3], [40, -20, 3],
+];
+export const dinnerTables = [dinnerTable, { x: -18.6, z: -17.55 }, { x: -11.4, z: -17.55 }];
+
+const customApproaches: Record<string, Point & { reach: number }> = {
+  plaza: { x: surprisePlaza.x, z: surprisePlaza.z+11.85, reach: 5.85 },
+  dinner: { ...dinnerSeat, reach: 2.05 },
+  cake: { x: 15, z: -11.25, reach: 2.65 },
+  cinema: { x: 0, z: -22, reach: 4.2 },
+  garage: { x: 10, z: 14.4, reach: 3.35 },
+  gate: { x: parkGate.x, z: parkGate.z + 2.55, reach: 3.6 },
+  animals: { x: penguinPark.x, z: penguinPark.z + 4.03, reach: 3.15 },
+  carousel: { x: 47, z: -9.6, reach: 2.95 },
+  parade: { x: 62, z: -8, reach: 3.75 },
+};
+
+export const placeById = new Map(places.map(place => [place.id, place]));
+export const approaches = new Map(places.map(place => [
+  place.id,
+  customApproaches[place.id] ?? { x: place.x, z: place.z + place.r + 1.7, reach: 3.75 },
+]));
+const placeTargets = places.filter(place => place.id !== 'candy' && place.id !== 'animals');
+
+export function travelTo(place: Place, yaw = 0) {
+  const target = approaches.get(place.id);
+  const spawn = place.id === 'candy' ? { x: place.x, z: 17 } : target;
+  if (spawn) useGame.getState().travel({ x: spawn.x, z: spawn.z, yaw, pitch: place.id === 'plaza' ? .19 : place.id === 'wheel' ? .13 : -.06 });
+}
+
+export function blocked(x: number, z: number, radius: number, gateOpen = useGame.getState().gateOpen) {
+  if (x < bounds.left + radius || x > bounds.right - radius || z < bounds.back + radius || z > bounds.front - radius) return true;
+  if (Math.hypot((x - 24) / 7, (z + 3) / 5) < 1 + radius / 8) return true;
+  if (!gateOpen && Math.abs(x - parkGate.x) < 2.45 + radius && Math.abs(z - parkGate.z) < .32 + radius) return true;
+  if (buildings.some(([bx, bz, r]) => Math.hypot(x - bx, z - bz) < r + radius)) return true;
+  if (dinnerTables.some(table => Math.hypot(x - table.x, z - table.z) < 1.05 + radius)) return true;
+  if (Math.abs(x - 62) < 6.2 + radius && Math.abs(z + 35.8) < .5 + radius) return true;
+  if (Math.abs(z + 30) < 7 + radius && Math.abs(x - 62) < 6 + radius && Math.abs(x - 62) > 1.7 - radius &&
+      (z > -26 || Math.abs(x - 62) > 5.1 - radius)) return true;
+  return places.some(place => {
+    if (!place.r || place.id === 'dinner' || place.id === 'castle') return false;
+    if (place.id === 'cinema') return Math.abs(x - place.x) < 7 + radius && Math.abs(z - place.z + 1) < .8 + radius;
+    return Math.hypot(x - place.x, z - place.z) < place.r + radius;
+  });
+}
+
+export function atDestination(id: string, point: Point, padding = 0) {
+  const target = approaches.get(id);
+  return !!target && distance(target, point) <= target.reach + padding;
+}
+
+export function nearActor(id: string, point: Point, range = 3.15) {
+  const actor = actorPositions.get(id) ?? actorsById.get(id);
+  return !!actor && distance(point, actor) < range;
+}
+
+export function nearbyActions(point: Point, target: string, driving: boolean) {
+  const { gateOpen, guiding, step } = useGame.getState();
+  const allowGate = !gateOpen || guiding && step === 'gate';
+  const available = (id: string) => !(driving && id === 'garage') && (id !== 'gate' || allowGate);
+  const preferred = placeTargets.find(place => place.id === target);
+  let near = preferred && available(preferred.id) && atDestination(preferred.id, point) ? preferred.id : '';
+  if (!near) {
+    let closest = Infinity;
+    for (const place of placeTargets) {
+      if (!available(place.id) || !atDestination(place.id, point)) continue;
+      const d = distance(approaches.get(place.id)!, point);
+      if (d < closest) {
+        near = place.id;
+        closest = d;
+      }
+    }
+  }
+
+  let focus = '';
+  let closest = Infinity;
+  if (!driving) {
+    for (const actor of actors) {
+      const d = distance(actorPositions.get(actor.id) ?? actor, point);
+      if (d < (target === 'animals' && actor.kind === 'penguin' ? 3.5 : 2.55) && d < closest) {
+        focus = actor.id;
+        closest = d;
+      }
+    }
+    if (car.parked && distance(car, point) < 3.35 && distance(car, point) < closest) {
+      focus = 'parked-car';
+      closest = distance(car, point);
+    }
+  }
+  for (const discovery of discoveries) {
+    const d = distance(discovery, point);
+    if (d < 3 && d < closest && !(target === 'animals' && actorsById.has(focus))) {
+      focus = discovery.id;
+      closest = d;
+    }
+  }
+  return { near, focus };
+}
+
+export function enterCar(vehicle?: number, pickup?: Point) {
+  const state = useGame.getState();
+  if (vehicle !== undefined || !car.parked) {
+    const yaw=pickup?liveView.yaw:-Math.PI/2;
+    const parking=pickup&&[0,-Math.PI/2,Math.PI/2,Math.PI].map(turn=>({
+      x:pickup.x-Math.sin(yaw+turn)*2.2,z:pickup.z-Math.cos(yaw+turn)*2.2,
+    })).find(point=>!blocked(point.x,point.z,1.05));
+    Object.assign(car,{x:parking?.x??10,z:parking?.z??12.5,yaw,speed:0,steer:0});
+
+  }
+  car.parked = true;
+  car.entry = .85;
+  car.door = 0;
+  clearInput();
+  useGame.setState({ vehicle: vehicle ?? state.vehicle, driving: true, drove:false, panel: '', ride: '', rideRunning:false, chairs: false, camera: 0, tour: false });
+  state.record('garage');
+}
+
+export function exitCar() {
+  const exit = [1, -1].map(side => ({
+    x: car.x + Math.cos(car.yaw) * side * 1.5,
+    z: car.z - Math.sin(car.yaw) * side * 1.5,
+  })).find(point => !blocked(point.x, point.z, .37));
+  if (!exit) return false;
+  useGame.setState(s => ({ driving: false, tour: false, joined: false, trip: s.trip + 1, snap: false, spawn: { ...exit, yaw: car.yaw, pitch: 0 } }));
+  Object.assign(liveView, { ...exit, yaw: car.yaw, pitch: 0 });
+  clearInput();
+  car.speed = 0;
+  return true;
+}
+
+const gridSize = 2;
+const columns = Math.floor((bounds.right - bounds.left) / gridSize);
+const rows = Math.floor((bounds.front - bounds.back) / gridSize);
+const cells = Array.from({ length: columns * rows }, (_, i) => ({
+  x: bounds.left + (i % columns + .5) * gridSize,
+  z: bounds.back + (Math.floor(i / columns) + .5) * gridSize,
+}));
+const street = cells.map(cell => roads.some(road => Math.abs(cell.x - road.x) < road.w * .5 && Math.abs(cell.z - road.z) < road.d * .5));
+const grids = new Map<string, boolean[]>();
+const neighbours = [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+
+function clearPath(a: Point, b: Point, radius: number, open: boolean) {
+  const steps = Math.ceil(distance(a, b) / .65);
+  for (let i = 1; i <= steps; i++) {
+    if (blocked(a.x + (b.x - a.x) * (i / steps), a.z + (b.z - a.z) * (i / steps), radius, open)) return false;
+  }
+  return true;
+}
+
+function nearestCell(point: Point, passable: boolean[], radius: number, open: boolean) {
+  const x = Math.max(0, Math.min(columns - 1, Math.floor((point.x - bounds.left) / gridSize)));
+  const z = Math.max(0, Math.min(rows - 1, Math.floor((point.z - bounds.back) / gridSize)));
+  let best = -1;
+  let min = Infinity;
+  for (let row = Math.max(0, z - 3); row <= Math.min(rows - 1, z + 3); row++) {
+    for (let col = Math.max(0, x - 3); col <= Math.min(columns - 1, x + 3); col++) {
+      const i = row * columns + col;
+      const d = distance(point, cells[i]);
+      if (passable[i] && d < min && clearPath(point, cells[i], radius, open)) {
+        min = d;
+        best = i;
+      }
+    }
+  }
+  return best;
+}
+
+export function roadRoute(from: Point, to: Point, driving = false, open = useGame.getState().gateOpen): Point[] {
+  const radius = driving ? .84 : .42;
+  if ((!driving || distance(from, to) <= 10) && clearPath(from, to, radius, open)) return [from, to];
+  const key = String(open) + ':' + String(driving);
+  if (!grids.has(key)) grids.set(key, cells.map(cell => !blocked(cell.x, cell.z, radius, open)));
+  const passable = grids.get(key)!;
+  const start = nearestCell(from, passable, radius, open);
+  const end = nearestCell(to, passable, radius, open);
+  if (start < 0 || end < 0) return [from, to];
+
+  const cost = new Float32Array(cells.length).fill(Infinity);
+  const score = new Float32Array(cells.length).fill(Infinity);
+  const previous = new Int16Array(cells.length).fill(-1);
+  const closed = new Uint8Array(cells.length);
+  const frontier = new Set([start]);
+  cost[start] = 0;
+  score[start] = distance(cells[start], to);
+  while (frontier.size) {
+    let current = -1;
+    for (const option of frontier) {
+      if (current < 0 || score[option] < score[current]) current = option;
+    }
+    if (current === end) break;
+    frontier.delete(current);
+    closed[current] = 1;
+    const cx = current % columns;
+    const cz = Math.floor(current / columns);
+    for (const [dx, dz] of neighbours) {
+      const x = cx + dx;
+      const z = cz + dz;
+      if (x < 0 || x >= columns || z < 0 || z >= rows) continue;
+      const i = z * columns + x;
+      if (closed[i] || !passable[i]) continue;
+      if (dx && dz && (!passable[cz * columns + x] || !passable[z * columns + cx])) continue;
+      if (!clearPath(cells[current], cells[i], radius, open)) continue;
+      const tentative = cost[current] + (dx && dz ? Math.SQRT2 : 1) * gridSize * (driving && !street[i] ? 1.75 : 1);
+      if (tentative >= cost[i]) continue;
+      previous[i] = current;
+      cost[i] = tentative;
+      score[i] = tentative + distance(cells[i], to);
+      frontier.add(i);
+    }
+  }
+  if (start !== end && previous[end] < 0) return [from, to];
+
+  const path = [to];
+  for (let i = end; i >= 0; i = previous[i]) path.push(cells[i]);
+  path.push(from);
+  path.reverse();
+  const trimmed = [from];
+  let at = 0;
+  while (at < path.length - 1) {
+    const here = at;
+    for (let next = at + 1; next < path.length; next++) {
+      if (driving && next > here + 3) break;
+      if (!clearPath(path[here], path[next], radius, open)) break;
+      at = next;
+    }
+    if (at === here) at++;
+    trimmed.push(path[at]);
+  }
+  return trimmed;
+}
+
+export const routeIndicator = { place: '', active: false, x: 0, z: 0 };
