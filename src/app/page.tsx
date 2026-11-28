@@ -365,8 +365,9 @@ export default function Home() {
       setHud(initialHud);
       setStarted(true);
     };
+    begin();
     const duration=useGame.getState().reduced?0:.4;
-    enter.current=gsap.timeline().to(curtain.current,{opacity:1,duration}).call(begin).to(curtain.current,{opacity:0,duration,delay:.16});
+    enter.current=gsap.timeline().fromTo(curtain.current,{opacity:1},{opacity:0,duration,delay:.05});
   };
 
   const full=()=>{

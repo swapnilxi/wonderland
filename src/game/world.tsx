@@ -49,6 +49,7 @@ function Movement({activate}:{activate:(id:string)=>void}) {
     pos:new T.Vector3(), look:new T.Vector3(), anchor:new T.Vector3(), dir:new T.Vector3(),
     orientation:new T.Quaternion(), matrix:new T.Matrix4(),
     savedPosition:new T.Vector3(), savedRotation:new T.Quaternion(), savedFov:65,
+    savedYaw:0, savedPitch:0,
     showStarted:-1,surpriseStarted:-1,
   }),[]);
   const ease = (value:number)=>T.MathUtils.smootherstep(clamp(value,0,1),0,1);
@@ -75,6 +76,19 @@ function Movement({activate}:{activate:(id:string)=>void}) {
       }
     }
 
+    if(pose.showStarted!==-1&&!state.show){
+      pose.showStarted=-1;
+      camera.position.copy(pose.savedPosition);
+      camera.quaternion.copy(pose.savedRotation);
+      if(camera instanceof T.PerspectiveCamera){camera.fov=pose.savedFov;camera.updateProjectionMatrix();}
+      liveView.yaw=pose.savedYaw;
+      liveView.pitch=pose.savedPitch;
+      orbitSmooth.current.yaw=pose.savedYaw;
+      orbitSmooth.current.pitch=pose.savedPitch;
+      orbitSmooth.current.ready=true;
+      lookVel.current.yaw=lookVel.current.pitch=0;
+    }
+
     if(state.show){
       if(avatar.current)avatar.current.visible=false;
       const {started,restore}=state.show;
@@ -83,12 +97,21 @@ function Movement({activate}:{activate:(id:string)=>void}) {
         pose.savedPosition.copy(camera.position);
         pose.savedRotation.copy(camera.quaternion);
         pose.savedFov=camera instanceof T.PerspectiveCamera?camera.fov:65;
+        pose.savedYaw=liveView.yaw;
+        pose.savedPitch=liveView.pitch;
+        lookVel.current.yaw=lookVel.current.pitch=0;
         speed.current.x=speed.current.z=0;
       }
       if(restore&&now-restore>showTiming.restore*.76){
         camera.position.copy(pose.savedPosition);
         camera.quaternion.copy(pose.savedRotation);
         if(camera instanceof T.PerspectiveCamera){camera.fov=pose.savedFov;camera.updateProjectionMatrix();}
+        liveView.yaw=pose.savedYaw;
+        liveView.pitch=pose.savedPitch;
+        orbitSmooth.current.yaw=pose.savedYaw;
+        orbitSmooth.current.pitch=pose.savedPitch;
+        orbitSmooth.current.ready=true;
+        lookVel.current.yaw=lookVel.current.pitch=0;
       }else{
         const aspect=camera instanceof T.PerspectiveCamera?camera.aspect:1;
         const depth=clamp(4.5/(Math.max(.34,aspect)*.59),11.8,23);
@@ -199,8 +222,10 @@ function Movement({activate}:{activate:(id:string)=>void}) {
           }else if(!state.reduced){
             driveLook.current.yaw-=lookVel.current.yaw*dt;
             driveLook.current.pitch=clamp(driveLook.current.pitch-lookVel.current.pitch*dt,-.85,1.05);
-            lookVel.current.yaw=damp(lookVel.current.yaw,0,9.5,dt);
-            lookVel.current.pitch=damp(lookVel.current.pitch,0,9.5,dt);
+            lookVel.current.yaw=damp(lookVel.current.yaw,0,18,dt);
+            lookVel.current.pitch=damp(lookVel.current.pitch,0,18,dt);
+            if(Math.abs(lookVel.current.yaw)<0.02)lookVel.current.yaw=0;
+            if(Math.abs(lookVel.current.pitch)<0.02)lookVel.current.pitch=0;
           }
         }
       }
@@ -259,8 +284,10 @@ function Movement({activate}:{activate:(id:string)=>void}) {
         }else if(!state.reduced){
           liveView.yaw-=lookVel.current.yaw*dt;
           liveView.pitch=clamp(liveView.pitch-lookVel.current.pitch*dt,-1.05,.95);
-          lookVel.current.yaw=damp(lookVel.current.yaw,0,8.5,dt);
-          lookVel.current.pitch=damp(lookVel.current.pitch,0,8.5,dt);
+          lookVel.current.yaw=damp(lookVel.current.yaw,0,18,dt);
+          lookVel.current.pitch=damp(lookVel.current.pitch,0,18,dt);
+          if(Math.abs(lookVel.current.yaw)<0.02)lookVel.current.yaw=0;
+          if(Math.abs(lookVel.current.pitch)<0.02)lookVel.current.pitch=0;
         }
       }
       let x=moving?input.x+key('d','arrowright')-key('a','arrowleft'):0;
@@ -269,7 +296,7 @@ function Movement({activate}:{activate:(id:string)=>void}) {
       if(mag>1){x/=mag;z/=mag;}
       const isBraking = mag < 0.04;
       const sin=Math.sin(liveView.yaw),cos=Math.cos(liveView.yaw);
-      const accel = isBraking ? 14 : 10.5;
+      const accel = isBraking ? 8 : 5.5;
       speed.current.x=damp(speed.current.x,(x*cos-z*sin)*5.6,accel,dt);
       speed.current.z=damp(speed.current.z,(-x*sin-z*cos)*5.6,accel,dt);
       const walkSpeed=Math.hypot(speed.current.x,speed.current.z);
@@ -329,12 +356,14 @@ function Movement({activate}:{activate:(id:string)=>void}) {
     zoomSmooth.current=damp(zoomSmooth.current,viewZoom.factor,10,dt);
     if(!state.watching&&!state.ride)desiredFov*=zoomSmooth.current;
     if(anchor)pullCamera(pose.anchor,pose.pos);
-    const easePos=1-Math.exp(-dt*(state.ride?8.5:state.chairs||state.watching?8:state.driving?11:13));
+    const isWalking=!state.ride&&!state.driving&&!state.chairs&&!state.watching;
+    const easePos=1-Math.exp(-dt*(state.ride?8.5:state.chairs||state.watching?8:state.driving?11:isWalking?28:13));
     camera.position.lerp(pose.pos,state.reduced&&!state.ride?1:easePos);
     if(anchor && (state.third||state.driving) && !state.chairs)pullCamera(pose.anchor,camera.position);
     pose.matrix.lookAt(camera.position,pose.look,up);
     pose.orientation.setFromRotationMatrix(pose.matrix);
-    camera.quaternion.slerp(pose.orientation,state.reduced?1:1-Math.exp(-dt*(state.ride?9.5:15)));
+    const easeRot=1-Math.exp(-dt*(state.ride?9.5:isWalking?32:15));
+    camera.quaternion.slerp(pose.orientation,state.reduced?1:easeRot);
 
     if(camera instanceof T.PerspectiveCamera && Math.abs(camera.fov-desiredFov)>.05){
       camera.fov=damp(camera.fov,desiredFov,11,dt);
@@ -355,7 +384,7 @@ function Movement({activate}:{activate:(id:string)=>void}) {
         if(moveLen>.15){
           const targetYaw=Math.atan2(speed.current.x,speed.current.z);
           const diff=Math.atan2(Math.sin(targetYaw-avatarYaw.current),Math.cos(targetYaw-avatarYaw.current));
-          avatarYaw.current+=diff*(1-Math.exp(-dt*18));
+          avatarYaw.current+=diff*(1-Math.exp(-dt*9));
         }
         avatar.current.rotation.y=avatarYaw.current;
       }

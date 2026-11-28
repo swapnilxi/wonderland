@@ -14,11 +14,11 @@ export function Invite({open,fallback,onUnfold,audioOn,onAudio}:{open:(guided:bo
     if(opened||animating.current||!envelope.current||!ticket.current)return;
     animating.current=true;
     onUnfold();
+    setOpened(true);
     const reduced=useGame.getState().reduced;
     const flap=envelope.current.querySelector('.envelope-flap');
     const seal=envelope.current.querySelector('.wax-seal');
     const motion=gsap.timeline({onComplete:()=>{
-      setOpened(true);
       requestAnimationFrame(()=>ticket.current?.querySelector('button')?.focus({preventScroll:true}));
     }});
     motion.to(seal,{scale:1.3,rotation:-35,opacity:0,duration:reduced?0:.25})

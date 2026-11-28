@@ -155,7 +155,13 @@ export function SurprisePlaza({activate}:{activate:(id:string)=>void}) {
   return <group position={[surprisePlaza.x,0,surprisePlaza.z]}>
     <mesh position={[0,.021,0]} rotation={[-Math.PI/2,0,0]}><circleGeometry args={[7.12,56]}/><meshStandardMaterial color="#f7ba90"/></mesh>
     <Ring p={[0,.05,0]} r={6.8} w={.075} c="#fff1bf" flat/>
-    <group position={[0,0,-3.65]} scale={[1.48,1.48,1.2]}><Arch/></group>
+    <group position={[0,0,-3.65]} scale={[1.48,1.48,1.2]}>
+      <Arch/>
+      {Array.from({length:15},(_,i)=>{
+        const angle=Math.PI*i/14;
+        return <Glow key={i} p={[Math.cos(angle)*3.09,.28+Math.sin(angle)*3.06,.14]} r={.085} c={i%2?'#ffe388':'#ff9ed0'}/>;
+      })}
+    </group>
     <Disc top={3.34} h={.16} p={[0,.12,0]} c="#fff0d2"/>
     <Disc top={3.12} h={.13} p={[0,.26,0]} c="#f8b86d"/>
     <group ref={aura} position={[0,.36,0]} scale={[1,1,1]}><Ring flat r={2.62} w={.045} c="#ffb342"/></group>
@@ -191,6 +197,9 @@ export function SurprisePlaza({activate}:{activate:(id:string)=>void}) {
       </group>)}
     </group>
     <Fountain side={-1}/><Fountain side={1}/>
+    {[-1,1].map(side=><group key={'balloons-'+side} position={[side*6.3,0,-2.15]}>
+      {Array.from({length:4},(_,i)=><Balloon key={i} p={[(i-1.5)*.34,3.3+(i%2)*.62,.16*(i-1)]} c={frosting[(i+(side>0?1:0))%frosting.length]} size={.76}/>) }
+    </group>)}
     {[-1,1].map(side=><group key={side} position={[side*5.55,0,-.4]} rotation={[0,side*.12,side*.12]}>
       <Tube a={[0,0,0]} b={[0,2.54,0]} r={.075} c={cream}/>
       <Ball p={[0,2.65,0]} s={[.58,.64,.25]} c={side<0?'#ff7fa7':'#8b6de3'}/>

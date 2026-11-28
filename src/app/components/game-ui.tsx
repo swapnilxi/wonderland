@@ -1,7 +1,7 @@
 import gsap from 'gsap';
 import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { places } from '../../game/config';
-import { approaches, bounds, lap, roads, roadRoute, travelToPoint, type Point } from '../../game/navigation';
+import { approaches, bounds, lap, roads, roadRoute, travelTo, travelToPoint, type Point } from '../../game/navigation';
 import { car, input, useGame } from '../../game/state';
 
 const paths:Record<string,ReactNode>={
@@ -62,13 +62,14 @@ export function Joystick({driving,oneThumb,cue=false}:{driving:boolean;oneThumb:
     const x = event.clientX-r.left-r.width/2;
     const y = event.clientY-r.top-r.height/2;
     const dist = Math.hypot(x,y);
-    if(dist < 3){
+    if(dist < 6){
       input.x = input.y = 0;
       setPoint([0,0]);
       return;
     }
     const maxR = r.width*.42;
-    const mag = Math.min(1, (dist - 3) / (maxR - 3));
+    const travel = Math.min(1, (dist - 6) / (maxR - 6));
+    const mag = travel * travel * (3 - 2 * travel);
     input.x = (x / dist) * mag;
     input.y = (y / dist) * mag;
     setPoint([input.x * r.width * .3, input.y * r.width * .3]);
@@ -199,7 +200,11 @@ export function TownMap({current,destination,driving}:{current:Point;destination
     {roads.map(r=><rect key={r.x+':'+r.z} x={ox(r.x-r.w/2)} y={oz(r.z-r.d/2)} width={r.w} height={r.d} rx="1.1" fill="#eac8a4"/>)}
     <polyline points={[...lap,lap[0]].map(p=>ox(p[0])+','+oz(p[1])).join(' ')} fill="none" stroke="#bd6188" strokeWidth=".7" strokeDasharray="2 1"/>
     {guide&&<polyline points={guide.map(p=>ox(p.x)+','+oz(p.z)).join(' ')} fill="none" stroke="#7c5295" strokeOpacity=".58" strokeWidth=".85" strokeDasharray="2.2 1.6"/>}
-    {places.map(p=><circle key={p.id} cx={ox(p.x)} cy={oz(p.z)} r={p.id===destination?2.3:1.65} fill={p.world==='park'?'#8043ae':'#ac2864'} stroke="#fff5da" strokeWidth=".5"/>)}
+    {places.map(p=><circle key={p.id} cx={ox(p.x)} cy={oz(p.z)} r={p.id===destination?2.7:2.15}
+      fill={p.world==='park'?'#8043ae':'#ac2864'} stroke="#fff5da" strokeWidth=".65"
+      role="button" tabIndex={0} aria-label={'Map pin: '+p.name} style={{cursor:'pointer'}}
+      onClick={event=>{event.stopPropagation();travelTo(p);}}
+      onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();travelTo(p);}}}/>) }
     {car.parked&&<rect x={ox(car.x)-1.7} y={oz(car.z)-1.7} width="3.4" height="3.4" rx=".7" fill="#ffd632" stroke="#6f375b" strokeWidth=".55"/>}
     <circle className="map-player" cx={ox(current.x)} cy={oz(current.z)} r="2.35" fill="#30264e" stroke="white" strokeWidth=".82"/>
   </svg>;

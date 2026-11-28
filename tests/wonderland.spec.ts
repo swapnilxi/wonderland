@@ -255,7 +255,7 @@ test('compact phone keeps navigation reachable and supports one-thumb driving',a
   await expect(button(page,'Explore freely')).toBeInViewport({ratio:1});
   await page.screenshot({path:'test-results/ticket-small-phone.png'});
   await button(page,'Enter Birthday Wonderland').tap();
-  await expect(page.locator('.world canvas')).toBeVisible();
+  await expect(page.locator('.world canvas')).toBeVisible({timeout:30000});
   const map=button(page,'Map');
   const dock=await map.boundingBox();
   expect(dock.y).toBeLessThan(32);

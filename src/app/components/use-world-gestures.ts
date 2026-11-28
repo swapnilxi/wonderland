@@ -13,14 +13,26 @@ export function useWorldGestures(){
     const [a,b]=contacts.current.values();
     return a&&b?Math.hypot(a.x-b.x,a.y-b.y):0;
   };
+  const triggerSkyTap=(clientY:number)=>{
+    if(!canLook())return;
+    const h=typeof window!=='undefined'?window.innerHeight:600;
+    if(clientY<=Math.max(120,h*0.38)){
+      const state=useGame.getState();
+      if(!state.show&&!state.surprise&&!state.giftView&&!state.panel&&!state.watching&&!state.ride){
+        state.startShow();
+      }
+    }
+  };
   const finish=(event:PointerEvent<HTMLDivElement>)=>{
     const c=contacts.current.get(event.pointerId);
     if(!contacts.current.delete(event.pointerId))return;
     const current=gesture.current;
     const dur=c?performance.now()-c.startTime:0;
+    const isCleanTap=current.travel<8&&dur<400&&current.pinch<8;
     if(current.pinch>10||(current.travel>12&&dur>130))current.suppress=performance.now()+260;
     current.pinch=spread();
     current.travel=contacts.current.size?8:0;
+    if(isCleanTap)triggerSkyTap(event.clientY);
   };
   return {
     onPointerDown(event:PointerEvent<HTMLDivElement>){
@@ -52,7 +64,7 @@ export function useWorldGestures(){
         }
         current.pinch=next;
       }else{
-        const gain=event.pointerType==='touch'?1.65:1.15;
+        const gain=event.pointerType==='touch'?1.12:1.0;
         current.travel+=Math.hypot(dx,dy);
         if(current.travel>2){
           input.dx+=dx*gain;
@@ -71,7 +83,9 @@ export function useWorldGestures(){
       if(performance.now()<gesture.current.suppress||contacts.current.size>1){
         event.stopPropagation();
         event.preventDefault();
+        return;
       }
+      triggerSkyTap(event.clientY);
     },
     onWheel(event:WheelEvent<HTMLDivElement>){
       if(canLook())viewZoom.adjust(Math.max(-.25,Math.min(.25,event.deltaY*.0018)));

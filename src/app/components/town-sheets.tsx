@@ -219,7 +219,7 @@ function MapStops({state,position,target,close}:{state:Game;position:Point;targe
     {matches.length===0&&<p role="status">No matching stops.</p>}
     <ul className="map-list">{matches.map(place=><li key={place.id}>
       <button type="button" onClick={()=>{useGame.setState({destination:place.id});close();}} aria-label={'Route to '+place.name}><span aria-hidden="true">{place.icon}</span>{place.name}</button>
-      <button type="button" aria-label={'Fast travel to '+place.name} onClick={()=>travelTo(place)}>Go</button>
+      <button type="button" aria-label={'Fast travel to '+place.name} onClick={()=>{travelTo(place);close();}}>Go</button>
     </li>)}</ul>
   </>;
 }

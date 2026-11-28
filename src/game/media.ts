@@ -1,7 +1,7 @@
 import { birthday } from './config';
 
 export const film = {
-  playing: false, time: 0, watched: 0, loop: true, muted: true, volume: .55, index: 0,
+  playing: false, time: 0, watched: 0, loop: true, muted: false, volume: .55, index: 0,
   element: null as HTMLVideoElement | null,
 };
 export const filmDuration = 30;
