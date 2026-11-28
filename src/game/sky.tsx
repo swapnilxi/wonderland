@@ -259,18 +259,18 @@ export function Sky() {
     <directionalLight ref={sun} position={[-18,27,13]} intensity={2.45} color="#fff1cb"/>
     <mesh position={[31,0,-10]} onClick={event=>{
       const state=useGame.getState();
-      if(event.ray.direction.y<.06 || state.panel) return;
+      if(state.panel) return;
       event.stopPropagation();
       state.startShow();
     }}>
-      <sphereGeometry args={[145,20,14]}/><meshBasicMaterial ref={dome} side={T.BackSide} fog={false} color="#61caff"/>
+      <sphereGeometry args={[145,20,14]}/><meshBasicMaterial ref={dome} side={T.DoubleSide} fog={false} color="#61caff"/>
     </mesh>
     <group ref={moon} visible={false}><Ball p={[-17,28,-53]} s={[3.1,3.1,3.1]} c="#ffedbf" lit/></group>
     <points>
       <bufferGeometry><bufferAttribute attach="attributes-position" args={[dots,3]}/></bufferGeometry>
       <pointsMaterial ref={stars} color="#fff1b6" size={.46} transparent opacity={0} depthWrite={false} fog={false} toneMapped={false}/>
     </points>
-    <group ref={clouds}>{Array.from({length:12},(_,i)=><group key={i} position={[-40+i*13,14+(i%3)*4,-36-(i%4)*9]}>
+    <group ref={clouds} onClick={e => { if(!useGame.getState().panel){ e.stopPropagation(); useGame.getState().startShow(); } }}>{Array.from({length:12},(_,i)=><group key={i} position={[-40+i*13,14+(i%3)*4,-36-(i%4)*9]}>
       {[-1,0,1].map(j=><Ball key={j} p={[j*1.55,-Math.abs(j)*.56,j*.48]} s={[2.3,1.55,.95]} c="#fff6eb"/>)}
     </group>)}</group>
     <group ref={lanterns} visible={false}>{Array.from({length:11},(_,i)=><Balloon key={i} p={[-19+i*9,i%4,-13-(i%3)*12]} c={birthday.colors[i%8]} size={.68}/>)}</group>

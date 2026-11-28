@@ -1,7 +1,7 @@
 import { useRef,type PointerEvent,type MouseEvent,type WheelEvent } from 'react';
 import { input,viewZoom,useGame } from '../../game/state';
 
-type Contact={x:number;y:number};
+type Contact={x:number;y:number;startX:number;startY:number;startTime:number};
 export function useWorldGestures(){
   const contacts=useRef(new Map<number,Contact>());
   const gesture=useRef({pinch:0,travel:0,suppress:0});
@@ -14,20 +14,24 @@ export function useWorldGestures(){
     return a&&b?Math.hypot(a.x-b.x,a.y-b.y):0;
   };
   const finish=(event:PointerEvent<HTMLDivElement>)=>{
+    const c=contacts.current.get(event.pointerId);
     if(!contacts.current.delete(event.pointerId))return;
     const current=gesture.current;
-    if(current.pinch||current.travel>6)current.suppress=performance.now()+340;
+    const dur=c?performance.now()-c.startTime:0;
+    if(current.pinch>10||(current.travel>12&&dur>130))current.suppress=performance.now()+260;
     current.pinch=spread();
-    current.travel=contacts.current.size?7:0;
+    current.travel=contacts.current.size?8:0;
   };
   return {
     onPointerDown(event:PointerEvent<HTMLDivElement>){
       if((event.pointerType==='mouse'&&event.button!==0)||!canLook())return;
       if(!contacts.current.size)Object.assign(gesture.current,{travel:0,pinch:0,suppress:0});
-      contacts.current.set(event.pointerId,{x:event.clientX,y:event.clientY});
+      contacts.current.set(event.pointerId,{
+        x:event.clientX,y:event.clientY,startX:event.clientX,startY:event.clientY,startTime:performance.now()
+      });
       if(contacts.current.size>=2){
         gesture.current.pinch=spread();
-        gesture.current.travel=7;
+        gesture.current.travel=8;
       }
     },
     onPointerMove(event:PointerEvent<HTMLDivElement>){
@@ -40,14 +44,22 @@ export function useWorldGestures(){
       const current=gesture.current;
       if(contacts.current.size>1){
         const next=spread();
-        if(current.pinch>10&&next>10)viewZoom.adjust(Math.log(current.pinch/next));
+        if(current.pinch>10&&next>10){
+          const ratio=current.pinch/next;
+          if(Math.abs(ratio-1)>0.005){
+            viewZoom.adjust(Math.log(ratio)*1.35);
+          }
+        }
         current.pinch=next;
       }else{
-        const gain=event.pointerType==='touch'?1.45:1;
+        const gain=event.pointerType==='touch'?1.65:1.15;
         current.travel+=Math.hypot(dx,dy);
-        if(current.travel>6){input.dx+=dx*gain;input.dy+=dy*gain;}
+        if(current.travel>2){
+          input.dx+=dx*gain;
+          input.dy+=dy*gain;
+          if(!event.currentTarget.hasPointerCapture(event.pointerId))event.currentTarget.setPointerCapture(event.pointerId);
+        }
       }
-      if(current.travel>6&&!event.currentTarget.hasPointerCapture(event.pointerId))event.currentTarget.setPointerCapture(event.pointerId);
     },
     onPointerUp:finish,
     onPointerCancel:finish,
@@ -62,7 +74,7 @@ export function useWorldGestures(){
       }
     },
     onWheel(event:WheelEvent<HTMLDivElement>){
-      if(canLook())viewZoom.adjust(Math.max(-.24,Math.min(.24,event.deltaY* .0017)));
+      if(canLook())viewZoom.adjust(Math.max(-.25,Math.min(.25,event.deltaY*.0018)));
     },
   };
 }

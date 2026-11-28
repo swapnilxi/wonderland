@@ -44,6 +44,25 @@ export function travelTo(place: Place, yaw = 0) {
   if (spawn) useGame.getState().travel({ x: spawn.x, z: spawn.z, yaw, pitch: place.id === 'plaza' ? .19 : place.id === 'wheel' ? .13 : -.06 });
 }
 
+export function travelToPoint(x: number, z: number) {
+  const cx = Math.max(bounds.left + 1, Math.min(bounds.right - 1, x));
+  const cz = Math.max(bounds.back + 1, Math.min(bounds.front - 1, z));
+  let spot: Point | null = !blocked(cx, cz, .45) ? { x: cx, z: cz } : null;
+  if (!spot) {
+    for (const r of [.9, 1.8, 2.8, 4, 5.5, 7.5]) {
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        const tx = Math.max(bounds.left + 1, Math.min(bounds.right - 1, cx + Math.cos(a) * r));
+        const tz = Math.max(bounds.back + 1, Math.min(bounds.front - 1, cz + Math.sin(a) * r));
+        if (!blocked(tx, tz, .45)) { spot = { x: tx, z: tz }; break; }
+      }
+      if (spot) break;
+    }
+  }
+  const target = spot ?? { x: 0, z: 17 };
+  useGame.getState().travel({ x: target.x, z: target.z, yaw: liveView.yaw, pitch: -.06 });
+}
+
 export function blocked(x: number, z: number, radius: number, gateOpen = useGame.getState().gateOpen) {
   if (x < bounds.left + radius || x > bounds.right - radius || z < bounds.back + radius || z > bounds.front - radius) return true;
   if (Math.hypot((x - 24) / 7, (z + 3) / 5) < 1 + radius / 8) return true;
@@ -93,24 +112,33 @@ export function nearbyActions(point: Point, target: string, driving: boolean) {
   if (!driving) {
     for (const actor of actors) {
       const d = distance(actorPositions.get(actor.id) ?? actor, point);
-      if (d < (target === 'animals' && actor.kind === 'penguin' ? 3.5 : 2.55) && d < closest) {
+      if (d < (target === 'animals' && actor.kind === 'penguin' ? 3.8 : 3.2) && d < closest) {
         focus = actor.id;
         closest = d;
       }
     }
-    if (car.parked && distance(car, point) < 3.35 && distance(car, point) < closest) {
+    if (car.parked && distance(car, point) < 3.85 && distance(car, point) < closest) {
       focus = 'parked-car';
       closest = distance(car, point);
     }
   }
   for (const discovery of discoveries) {
     const d = distance(discovery, point);
-    if (d < 3 && d < closest && !(target === 'animals' && actorsById.has(focus))) {
+    if (d < 3.2 && d < closest && !(target === 'animals' && actorsById.has(focus))) {
       focus = discovery.id;
       closest = d;
     }
   }
   return { near, focus };
+}
+
+export function hasCarRoom(point: Point) {
+  if (car.parked && distance(car, point) < 4.2) return true;
+  return [0, -Math.PI / 2, Math.PI / 2, Math.PI, Math.PI / 4, -Math.PI / 4].some(turn => {
+    const x = point.x - Math.sin(liveView.yaw + turn) * 2.2;
+    const z = point.z - Math.cos(liveView.yaw + turn) * 2.2;
+    return !blocked(x, z, 1.05);
+  });
 }
 
 export function enterCar(vehicle?: number, pickup?: Point) {
@@ -132,11 +160,15 @@ export function enterCar(vehicle?: number, pickup?: Point) {
 }
 
 export function exitCar() {
-  const exit = [1, -1].map(side => ({
-    x: car.x + Math.cos(car.yaw) * side * 1.5,
-    z: car.z - Math.sin(car.yaw) * side * 1.5,
-  })).find(point => !blocked(point.x, point.z, .37));
+  const candidates = [1.5, 2.0, 1.1].flatMap(dist => [
+    { x: car.x + Math.cos(car.yaw) * dist, z: car.z - Math.sin(car.yaw) * dist },
+    { x: car.x - Math.cos(car.yaw) * dist, z: car.z + Math.sin(car.yaw) * dist },
+    { x: car.x + Math.sin(car.yaw) * dist, z: car.z + Math.cos(car.yaw) * dist },
+    { x: car.x - Math.sin(car.yaw) * dist, z: car.z - Math.cos(car.yaw) * dist },
+  ]);
+  const exit = candidates.find(point => !blocked(point.x, point.z, .37));
   if (!exit) return false;
+  car.entry = .7;
   useGame.setState(s => ({ driving: false, tour: false, joined: false, trip: s.trip + 1, snap: false, spawn: { ...exit, yaw: car.yaw, pitch: 0 } }));
   Object.assign(liveView, { ...exit, yaw: car.yaw, pitch: 0 });
   clearInput();

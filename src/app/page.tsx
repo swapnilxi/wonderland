@@ -7,12 +7,12 @@ import { actorsById, actorPositions, dinnerSeat, dinnerTable, parkGate, reaction
 import { audioVolume, chime, disableAudio, enableAudio } from '../game/audio';
 import { birthday, discoveries, places, rides } from '../game/config';
 import { burst, lastToast } from '../game/effects';
-import { waypoint } from '../game/journey';
+import { journeyStop, waypoint } from '../game/journey';
 import { film, filmDuration, filmTitle, pauseFilm, playFilm, replayFilm, seekFilm } from '../game/media';
 import { approaches, atDestination, distance, enterCar, exitCar, nearActor, placeById, roadRoute, routeIndicator, travelTo } from '../game/navigation';
 import { pointing } from '../game/pointing';
 import { surpriseGifts,surpriseName,surprisePlaza } from '../game/surprise';
-import { cameraView, car, clearInput, input, liveView, useGame } from '../game/state';
+import { cameraView, car, clearInput, input, liveView, tickShow, tickSurprise, useGame } from '../game/state';
 import { Icon, IconButton, TapCue } from './components/game-ui';
 import { useWorldGestures } from './components/use-world-gestures';
 import { Invite } from './components/invitation';
@@ -49,18 +49,26 @@ export default function Home() {
     clearInput();
     useGame.setState({panel});
   },[]);
+  const suggestNext=useCallback(()=>{
+    const g=useGame.getState();
+    const next=g.step?journeyStop(g.step):null;
+    if(next)useGame.setState({notice:'Next: '+next.label});
+  },[]);
   const stand=useCallback(()=>{
     clearInput();
     useGame.setState({chairs:false});
-  },[]);
+    suggestNext();
+  },[suggestNext]);
   const leaveRide=useCallback(()=>{
     clearInput();
     useGame.setState({ride:'',rideRunning:false,external:false});
-  },[]);
+    suggestNext();
+  },[suggestNext]);
   const stopWatching=useCallback(()=>{
     pauseFilm();
     useGame.setState({watching:false,panel:''});
-  },[]);
+    suggestNext();
+  },[suggestNext]);
   const openCars=useCallback(()=>{
     const game=useGame.getState();
     if(game.watching)stopWatching();
@@ -68,12 +76,15 @@ export default function Home() {
   },[menu,stopWatching]);
   const leaveCar=useCallback(()=>{
     if(!exitCar())useGame.setState({notice:'Park where there is room to step out.'});
-  },[]);
+    else suggestNext();
+  },[suggestNext]);
   const horn=useCallback(()=>{
-    if(!useGame.getState().driving || useGame.getState().show)return;
+    const game=useGame.getState();
+    if(!game.driving || game.show)return;
     useGame.setState({horn:performance.now(),hornX:liveView.x,hornZ:liveView.z,notice:'Beep beep!'});
-    chime('horn');
-  },[]);
+    if(!game.audioOn&&musicAllowed.current)void enableAudio(volume).then(ok=>{if(ok)chime('horn');});
+    else chime('horn');
+  },[volume]);
   const cheer=useCallback(()=>{
     const game=useGame.getState();
     useGame.setState({joined:true,decorated:true,panel:''});
@@ -127,8 +138,11 @@ export default function Home() {
       return;
     }
 
-    if(id==='parked-car'){
-      if(!game.driving&&distance(car,liveView)<3.8)enterCar();
+    if(id==='parked-car'||id==='sit-and-drive'){
+      if(!game.driving){
+        if(car.parked&&distance(car,liveView)<4.2)enterCar();
+        else enterCar(game.vehicle,{...liveView});
+      }
       return;
     }
     if(id==='dinner-food'||id==='dinner-toast'){
@@ -239,15 +253,25 @@ export default function Home() {
           prior.compass.place===place&&prior.compass.active===active&&prior.compass.angle===angle&&prior.compass.remaining===remaining
           ?prior:{position,heading,compass:{place,active,angle,remaining}};
       });
+      const now=performance.now();
+      tickSurprise(now);
+      tickShow(now);
+      const activeState = useGame.getState();
+      if(activeState.guiding&&!activeState.panel&&!activeState.show&&!activeState.surprise&&!activeState.giftView&&!activeState.watching&&!activeState.ride&&!activeState.driving){
+        if(activeState.step==='fireworks'){
+          pointing.kind='sky';
+          pointing.x=51;
+          pointing.y=17;
+        }
+      }
       setHand(previous=>{
         const x=Math.round(pointing.x),y=Math.round(pointing.y);
         return previous.kind===pointing.kind&&previous.x===x&&previous.y===y?previous:{kind:pointing.kind,x,y};
       });
-      const now=performance.now();
-      setSkyCaption(!!game.show&&!game.show.restore&&now>=game.show.reveal||
-        !!game.surprise&&!game.surprise.restoring&&now-game.surprise.started>=6000);
-      setSeconds(Math.max(0,Math.ceil((game.ends-now)/1000)));
-      if(game.watching)refreshFilm(n=>n+1);
+      setSkyCaption(!!activeState.show&&!activeState.show.restore&&now>=activeState.show.reveal||
+        !!activeState.surprise&&!activeState.surprise.restoring&&now-activeState.surprise.started>=6000);
+      setSeconds(Math.max(0,Math.ceil((activeState.ends-now)/1000)));
+      if(activeState.watching)refreshFilm(n=>n+1);
     };
     sample();
     const timer=window.setInterval(sample,125);
@@ -384,6 +408,7 @@ export default function Home() {
       </div>
       {hand.kind&&!state.show&&!state.surprise&&!state.giftView&&!state.panel&&<button
         type="button" className="world-hand" style={{left:hand.x+'%',top:hand.y+'%'}} data-reduced={state.reduced}
+        aria-label={hand.kind==='gift'?'Tap to Open!':'Now Tap the Sky!'}
         onClick={()=>activate(hand.kind==='gift'?'surprise-open':'fireworks')}>
         <TapCue/><span>{hand.kind==='gift'?'Tap to Open!':'Now Tap the Sky!'}</span>
       </button>}

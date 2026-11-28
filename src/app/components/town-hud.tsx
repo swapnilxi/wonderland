@@ -1,4 +1,4 @@
-import { contextualAction } from '../../game/actions';
+import { contextualAction, secondaryAction } from '../../game/actions';
 import { journeyStop, journeyStops, journeyTotal } from '../../game/journey';
 import { placeById, type Point } from '../../game/navigation';
 import type { Game } from '../../game/state';
@@ -22,12 +22,10 @@ export function TownHud({state,location,compass,activate,audio,menu,openCars,lea
   const label=showStep?(compass.place&&state.destination?placeById.get(compass.place)?.name:stop.label) : state.destination&&compass.place?placeById.get(compass.place)?.name:state.step?'Journey guide':'Explore freely';
   const ordinal=stop?journeyStops.indexOf(stop)+3:journeyTotal;
   const action=contextualAction(state);
+  const altAction=secondaryAction(state);
   const modal=!!state.panel;
-  const cueAction=!!action&&(state.near===stop?.place||action.id==='fireworks'||action.id==='plaza'||
-    action.id==='dinner-toast'&&!state.dinnerToasted||state.guiding&&state.step==='animals'&&action.icon==='heart');
-  const cueCars=state.guiding&&state.step==='garage'&&!state.driving&&!state.ride;
-  const cueMovement=!cueAction&&!cueCars&&!state.chairs&&(!state.driving&&!state.walked||state.driving&&state.oneThumbDrive&&!state.drove);
-  const cueGuide=compass.active&&!cueAction&&!cueCars&&!cueMovement&&!state.ride;
+  const cueMovement=!state.chairs&&((!state.driving&&!state.walked)||(state.driving&&state.oneThumbDrive&&!state.drove));
+  const cueGuide=false;
 
   return <div className="town-hud" inert={modal} data-control-side={state.controlSide} data-reduced={state.reduced}>
     <header className="hud-top">
@@ -39,16 +37,16 @@ export function TownHud({state,location,compass,activate,audio,menu,openCars,lea
       </nav>
     </header>
     <div className="hud-tools">
-      {!state.driving&&!modal&&<button className="drive-shortcut" aria-label="Toy cars" onClick={openCars} data-cue={cueCars||undefined}>
-        <Icon name="car"/><span>Drive</span>{cueCars&&<TapCue/>}
+      {!state.driving&&!modal&&<button className="drive-shortcut" aria-label="Toy cars" onClick={openCars}>
+        <Icon name="car"/><span>Drive</span>
       </button>}
-      <div className="guide-corner">
+      <div className="guide-corner" data-driving={state.driving||undefined}>
       <button type="button" className="guide-chip" aria-label={showStep?'Journey guide: '+label+', stop '+ordinal+' of '+journeyTotal:state.destination?'Journey guide: '+label:'Journey guide'} onClick={()=>menu('journey')}>
         <span className={'guide-icon'+(compass.active?' pointing':'')+(cueGuide?' guide-animate':'')} aria-hidden="true">
           <span className="compass-angle" style={compass.active?{transform:'rotate('+compass.angle+'rad)'}:undefined}><Icon name={compass.active?'up':showStep?stop.icon:'compass'}/></span>
         </span>
         <span className="guide-content">
-          <span className="guide-label">{label}</span>
+          <span className="guide-label">{showStep?'Suggested: '+label:label}</span>
           <span className="guide-progress" aria-hidden="true"><span>{progress}/{journeyTotal}</span>{compass.active&&<span>{compass.remaining} m</span>}</span>
         </span>
       </button>
@@ -59,12 +57,15 @@ export function TownHud({state,location,compass,activate,audio,menu,openCars,lea
     {!modal&&!state.ride&&<div className="controls">
       {!state.chairs&&!state.ride&&<Joystick key={state.driving?'drive':'walk'} driving={state.driving} oneThumb={state.oneThumbDrive} cue={cueMovement}/>}
       <div className="control-right">
-        {action&&<button type="button" className="context" aria-label={action.name??action.label} onClick={()=>activate(action.id)} data-cue={cueAction||undefined}><Icon name={action.icon}/>{action.label}{cueAction&&<TapCue/>}</button>}
+        <div className="control-actions">
+          {altAction&&<button type="button" className="context context-alt" aria-label={altAction.name??altAction.label} onClick={()=>activate(altAction.id)}><Icon name={altAction.icon}/>{altAction.label}</button>}
+          {action&&<button type="button" className="context" aria-label={action.name??action.label} onClick={()=>activate(action.id)}><Icon name={action.icon}/>{action.label}</button>}
+        </div>
         {state.driving&&!state.oneThumbDrive&&<div className="drive-pedals">
-          <Pedal reverse/><Pedal cue={!state.drove&&!cueAction}/>
+          <Pedal reverse/><Pedal cue={!state.drove}/>
         </div>}
         {state.driving&&<div className="control-tools">
-          <IconButton name="horn" label="Horn" onClick={horn}/>
+          <IconButton name="horn" className="horn-btn" label="Horn" onClick={horn}/>
           <IconButton name="gear" label="Driving options" onClick={openCars}/><IconButton name="exit" label="Exit car" onClick={leaveCar}/>
         </div>}
         {state.chairs&&<div className="control-tools"><IconButton name="exit" label="Stand up" onClick={stand} cue={state.dinnerToasted}/></div>}

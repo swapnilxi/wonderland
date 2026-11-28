@@ -390,3 +390,79 @@ test('all four rides react to gameplay controls on a compact phone',async({page,
   await button(page,'Exit ride').tap();
   await expect(panel).toHaveCount(0);
 });
+
+test('universal opening letter and 360 finger navigation via screen or trackpad', async ({page,context}) => {
+  await page.goto('/');
+  await expect(page.getByText('A Magical Experience')).toBeVisible();
+  await expect(page.getByText(/For Bhavna/i)).toHaveCount(0);
+  await button(page,'Tap to open').tap();
+  await button(page,'Enter Birthday Wonderland').tap();
+  await expect(page.locator('.world canvas')).toBeVisible({timeout:30000});
+
+  const guideBox = await page.locator('.guide-corner').boundingBox();
+  const joyBox = await page.locator('.joystick').boundingBox();
+  const driveBox = await page.locator('.drive-shortcut').boundingBox();
+  const lookBox = await page.getByLabel('360 degree look trackpad').boundingBox();
+  if(!guideBox||!joyBox||!driveBox||!lookBox)throw new Error('HUD controls missing');
+  const overlaps=(a:{x:number;y:number;width:number;height:number},b:{x:number;y:number;width:number;height:number})=>
+    a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
+  expect(overlaps(guideBox,joyBox)).toBe(false);
+  expect(overlaps(guideBox,driveBox)).toBe(false);
+  expect(overlaps(guideBox,lookBox)).toBe(false);
+  expect(overlaps(joyBox,lookBox)).toBe(false);
+  expect(overlaps(driveBox,lookBox)).toBe(false);
+
+  const compass = page.locator('.compass-angle');
+  const touch = await context.newCDPSession(page);
+  const swipe = async (x0:number,y0:number,x1:number,y1:number) => {
+    await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:x0,y:y0,id:1}]});
+    for(let i=1;i<=5;i++){
+      await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x0+(x1-x0)*i/5,y:y0+(y1-y0)*i/5,id:1}]});
+      await page.waitForTimeout(30);
+    }
+    await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  };
+
+  const initialAngle = await compass.getAttribute('style');
+  await swipe(180,320,320,320);
+  await expect.poll(()=>compass.getAttribute('style')).not.toBe(initialAngle);
+
+  const pad = await page.getByLabel('360 degree look trackpad').boundingBox();
+  if(!pad)throw new Error('360 look trackpad is missing');
+  const afterScreenSwipe = await compass.getAttribute('style');
+  await swipe(pad.x+pad.width*.8,pad.y+pad.height/2,pad.x+pad.width*.2,pad.y+pad.height/2);
+  await expect.poll(()=>compass.getAttribute('style')).not.toBe(afterScreenSwipe);
+
+  await expect(button(page,'Sit and drive a toy car')).toBeVisible();
+  await fastTravel(page,'Movie Night');
+  await expect(button(page,'Play movie')).toBeVisible();
+  await expect(button(page,'Sit and drive a toy car')).toBeVisible();
+  await button(page,'Sit and drive a toy car').tap();
+  await expect(button(page,'Exit car')).toBeVisible();
+  await button(page,'Horn').tap();
+  await expect(page.getByRole('status')).toHaveText('Beep beep!');
+  await button(page,'Exit car').tap();
+  await expect(button(page,'Exit car')).toHaveCount(0);
+  await expect(page.getByRole('status')).toContainText('Next:');
+
+  // Tap anywhere on map to teleport near the Grand Entrance and verify auto-opening gate when walking
+  await button(page,'Map').tap();
+  const mapSvg = page.locator('.town-map');
+  const mapBox = await mapSvg.boundingBox();
+  if(!mapBox)throw new Error('Map SVG missing');
+  const beforeTp = {
+    cx: Number(await page.locator('.map-player').getAttribute('cx')),
+    cy: Number(await page.locator('.map-player').getAttribute('cy')),
+  };
+  await page.mouse.click(mapBox.x + mapBox.width * 0.74, mapBox.y + mapBox.height * 0.38);
+  await expect(page.getByRole('dialog',{name:'Town map'})).toHaveCount(0);
+  const afterTp = await playerMapPosition(page);
+  expect(Math.hypot(afterTp.x - beforeTp.cx, afterTp.z - beforeTp.cy)).toBeGreaterThan(10);
+
+  await fastTravel(page,'Grand Entrance');
+  await expect(button(page,'Enter park')).toBeVisible();
+  await page.keyboard.down('w');
+  await page.waitForTimeout(450);
+  await page.keyboard.up('w');
+  await expect(button(page,'Enter park')).toHaveCount(0);
+});

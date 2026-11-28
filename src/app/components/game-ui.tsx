@@ -1,7 +1,7 @@
 import gsap from 'gsap';
 import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { places } from '../../game/config';
-import { approaches, bounds, lap, roads, roadRoute, type Point } from '../../game/navigation';
+import { approaches, bounds, lap, roads, roadRoute, travelToPoint, type Point } from '../../game/navigation';
 import { car, input, useGame } from '../../game/state';
 
 const paths:Record<string,ReactNode>={
@@ -47,7 +47,7 @@ export function Icon({name}:{name:string}) {
   return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name] ?? paths.star}</svg>;
 }
 export function TapCue() {
-  return <span className="tap-cue" aria-hidden="true"><Icon name="tap"/></span>;
+  return <i className="tap-cue" aria-hidden="true"><Icon name="tap"/></i>;
 }
 export function IconButton({name,label,onClick,className='',pressed,cue=false}:{name:string;label:string;onClick:()=>void;className?:string;pressed?:boolean;cue?:boolean}) {
   return <button className={'icon-btn '+className} type="button" aria-label={label} title={label} onClick={onClick} aria-pressed={pressed} data-cue={cue||undefined}><Icon name={name}/>{cue&&<TapCue/>}</button>;
@@ -61,10 +61,17 @@ export function Joystick({driving,oneThumb,cue=false}:{driving:boolean;oneThumb:
     const r = event.currentTarget.getBoundingClientRect();
     const x = event.clientX-r.left-r.width/2;
     const y = event.clientY-r.top-r.height/2;
-    const len = Math.max(r.width*.34,Math.hypot(x,y));
-    input.x=x/len;
-    input.y=y/len;
-    setPoint([input.x*r.width*.28,input.y*r.width*.28]);
+    const dist = Math.hypot(x,y);
+    if(dist < 3){
+      input.x = input.y = 0;
+      setPoint([0,0]);
+      return;
+    }
+    const maxR = r.width*.42;
+    const mag = Math.min(1, (dist - 3) / (maxR - 3));
+    input.x = (x / dist) * mag;
+    input.y = (y / dist) * mag;
+    setPoint([input.x * r.width * .3, input.y * r.width * .3]);
   };
   const release = (event:PointerEvent<HTMLDivElement>) => {
     if(pointer.current!==event.pointerId)return;
@@ -175,13 +182,24 @@ export function TownMap({current,destination,driving}:{current:Point;destination
   const ox=(x:number)=>x-bounds.left,oz=(z:number)=>z-bounds.back;
   const target=approaches.get(destination);
   const guide=useMemo(()=>target?roadRoute(current,target,driving):null,[current,target,driving]);
-  return <svg className="town-map" viewBox="0 0 130 85" role="img" aria-label="Map of the connected toy town">
+  const teleport=(clientX:number,clientY:number,svg:SVGSVGElement)=>{
+    const ctm=svg.getScreenCTM();
+    if(!ctm)return;
+    const pt=svg.createSVGPoint();
+    pt.x=clientX;
+    pt.y=clientY;
+    const local=pt.matrixTransform(ctm.inverse());
+    travelToPoint(bounds.left+local.x,bounds.back+local.y);
+  };
+  return <svg className="town-map" viewBox="0 0 130 85" role="img" aria-label="Map of the connected toy town. Tap anywhere to teleport."
+    onClick={event=>teleport(event.clientX,event.clientY,event.currentTarget)}>
+    <title>Tap anywhere on the map to teleport</title>
     <rect width="130" height="85" rx="3" fill="#a8dda3"/>
     <ellipse cx={ox(24)} cy={oz(-3)} rx="7" ry="5" fill="#58bfe0"/>
     {roads.map(r=><rect key={r.x+':'+r.z} x={ox(r.x-r.w/2)} y={oz(r.z-r.d/2)} width={r.w} height={r.d} rx="1.1" fill="#eac8a4"/>)}
     <polyline points={[...lap,lap[0]].map(p=>ox(p[0])+','+oz(p[1])).join(' ')} fill="none" stroke="#bd6188" strokeWidth=".7" strokeDasharray="2 1"/>
-    {guide&&<polyline points={guide.map(p=>ox(p.x)+','+oz(p.z)).join(' ')} fill="none" stroke="#662c82" strokeWidth="1.33" strokeDasharray="2.5 1.4"/>}
-    {places.map(p=><circle key={p.id} cx={ox(p.x)} cy={oz(p.z)} r={p.id===destination?2.7:1.7} fill={p.world==='park'?'#8043ae':'#ac2864'} stroke="#fff5da" strokeWidth=".5"/>)}
+    {guide&&<polyline points={guide.map(p=>ox(p.x)+','+oz(p.z)).join(' ')} fill="none" stroke="#7c5295" strokeOpacity=".58" strokeWidth=".85" strokeDasharray="2.2 1.6"/>}
+    {places.map(p=><circle key={p.id} cx={ox(p.x)} cy={oz(p.z)} r={p.id===destination?2.3:1.65} fill={p.world==='park'?'#8043ae':'#ac2864'} stroke="#fff5da" strokeWidth=".5"/>)}
     {car.parked&&<rect x={ox(car.x)-1.7} y={oz(car.z)-1.7} width="3.4" height="3.4" rx=".7" fill="#ffd632" stroke="#6f375b" strokeWidth=".55"/>}
     <circle className="map-player" cx={ox(current.x)} cy={oz(current.z)} r="2.35" fill="#30264e" stroke="white" strokeWidth=".82"/>
   </svg>;

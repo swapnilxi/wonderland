@@ -103,16 +103,20 @@ export function Glow({p,c='#ffe1a0',r=0.13}:{p:P;c?:string;r?:number}) {
   return <mesh position={p} scale={r} geometry={lightGeometry}><meshBasicMaterial ref={light} color={c} transparent/></mesh>;
 }
 
-export function Character({rabbit=false,c='#ff4865',skin='#ae6643',mode='idle',p=[0,0,0], actor, faced=0, celebrationGesture='dance'}:{rabbit?:boolean;c?:string;skin?:string;mode?:string;p?:P;actor?:Actor;faced?:number;celebrationGesture?:'dance'|'clap'}) {
+export function Character({rabbit=false,c='#ff4865',skin='#ae6643',mode='idle',p=[0,0,0], actor, faced=0, celebrationGesture='dance', player=false}:{rabbit?:boolean;c?:string;skin?:string;mode?:string;p?:P;actor?:Actor;faced?:number;celebrationGesture?:'dance'|'clap';player?:boolean}) {
   const body = useRef<T.Group>(null);
   const arms = useRef<T.Group[]>([]);
-  const legs = useRef<T.Group>(null);
+  const legs = useRef<T.Group[]>([]);
   const faceGroup = useRef<T.Group>(null);
   const offer = useRef<T.Group>(null);
+  const walkPhase = useRef(0);
+  const smoothSpeed = useRef(0);
+  const prevHeading = useRef(faced);
+  const bankRoll = useRef(0);
   const isSeated = mode === 'seated';
   const notNearby = (x:number,z:number) => (liveView.x-x)**2 + (liveView.z-z)**2 > 55**2;
-  useFrame(({clock}) => {
-    if (!body.current || !legs.current) return;
+  useFrame(({clock}, dt) => {
+    if (!body.current || !legs.current[0] || !legs.current[1]) return;
     const state = useGame.getState();
     const local = actor ?? { x: p[0], z: p[2] };
     if (actor && notNearby(local.x, local.z)) return;
@@ -125,41 +129,120 @@ export function Character({rabbit=false,c='#ff4865',skin='#ae6643',mode='idle',p
     const dance = gesture === 'dance';
     const clap = gesture === 'clap' || (celebrating && isSeated);
     const chat = isSeated && !gesture;
-    const bob = dance ? Math.abs(Math.sin(t*8))*.16 : .024*Math.sin(t*3);
+
+    const rawSpeed = player ? (liveView.speed ?? 0) : mode === 'walk' ? 2.8 : 0;
+    smoothSpeed.current = T.MathUtils.damp(smoothSpeed.current, rawSpeed, 12, dt);
+    const walkAmt = Math.min(1, smoothSpeed.current / 4.4);
+
+    if (walkAmt > 0.04) {
+      const stepFreq = T.MathUtils.lerp(8.2, 12.2, walkAmt);
+      walkPhase.current += dt * stepFreq;
+    } else {
+      walkPhase.current = T.MathUtils.damp(walkPhase.current, Math.round(walkPhase.current / Math.PI) * Math.PI, 10, dt);
+    }
+    const phase = walkPhase.current;
+    const sinStride = Math.sin(phase);
+    const stride = walkAmt > 0.04 ? sinStride * walkAmt : 0;
+
+    // True step dynamics: foot lift on swing-forward phase so feet step over ground
+    const leftLift = walkAmt > 0.04 ? Math.max(0, -sinStride) * 0.08 * walkAmt : 0;
+    const rightLift = walkAmt > 0.04 ? Math.max(0, sinStride) * 0.08 * walkAmt : 0;
+    legs.current[0].position.y = (isSeated ? 0.34 : 0.42) + leftLift;
+    legs.current[1].position.y = (isSeated ? 0.34 : 0.42) + rightLift;
+    legs.current[0].rotation.x = -stride * 0.74;
+    legs.current[1].rotation.x = stride * 0.74;
+    legs.current[0].rotation.z = -0.04 * (1 - walkAmt);
+    legs.current[1].rotation.z = 0.04 * (1 - walkAmt);
+
+    // Torso double-bounce per stride cycle + hip sway weight transfer
+    const stepBounce = walkAmt > 0.04 ? (Math.abs(Math.sin(phase)) * 0.055 - 0.02) * walkAmt : 0;
+    const idleBob = 0.016 * Math.sin(t * 2.8);
+    const bob = dance ? Math.abs(Math.sin(t*8))*.16 : stepBounce + (1 - walkAmt) * idleBob;
     body.current.position.y = bob;
-    body.current.rotation.y = dance ? .38*Math.sin(t*5) : chat ? .13*Math.sin(t*2) : 0;
-    if (faceGroup.current) faceGroup.current.rotation.x = chat ? .125*Math.sin(t*2.8) : .05*Math.sin(t*3);
+
+    // Dynamic forward lean into movement
+    body.current.rotation.x = walkAmt * 0.12;
+
+    // Banking into turns (lean into curve like modern 3D games)
+    const currentHeading = body.current.parent?.rotation.y ?? 0;
+    const turnDelta = Math.atan2(Math.sin(currentHeading - prevHeading.current), Math.cos(currentHeading - prevHeading.current));
+    prevHeading.current = currentHeading;
+    const targetBank = T.MathUtils.clamp(-turnDelta / Math.max(dt, 0.008) * 0.038, -0.16, 0.16);
+    bankRoll.current = T.MathUtils.damp(bankRoll.current, targetBank, 11, dt);
+
+    const hipSway = walkAmt > 0.04 ? Math.sin(phase) * 0.042 * walkAmt : 0.012 * Math.sin(t * 1.5);
+    body.current.rotation.z = hipSway + bankRoll.current;
+
+    // Torso counter-twist
+    const torsoTwist = dance ? .38*Math.sin(t*5) : chat ? .13*Math.sin(t*2) : (walkAmt > 0.04 ? -sinStride * 0.07 * walkAmt : 0);
+    body.current.rotation.y = torsoTwist;
+
+    if (faceGroup.current) faceGroup.current.rotation.x = chat ? .125*Math.sin(t*2.8) : (walkAmt > 0.04 ? 0.04 * Math.cos(phase * 2) : .04*Math.sin(t*2.8));
     if (offer.current) offer.current.visible = gesture === 'gift';
+
     const left = arms.current[0], right = arms.current[1];
     if (!left || !right) return;
-    left.rotation.set(clap ? -1.15 : dance ? -.8 : 0, clap ? -.63 : 0, clap ? -.76+.42*Math.sin(t*13) : dance ? -.55+.5*Math.sin(t*11) : -.13);
-    right.rotation.set(clap ? -1.15 : chat ? -.83-.58*Math.max(0,Math.sin(t*2.5)) : gesture === 'gift' ? -.93 : 0,
+    const armSwing = stride * 0.65;
+    left.rotation.set(
+      clap ? -1.15 : dance ? -.8 : armSwing,
+      clap ? -.63 : 0,
+      clap ? -.76+.42*Math.sin(t*13) : dance ? -.55+.5*Math.sin(t*11) : (-0.12 - walkAmt * 0.08)
+    );
+    right.rotation.set(
+      clap ? -1.15 : chat ? -.83-.58*Math.max(0,Math.sin(t*2.5)) : gesture === 'gift' ? -.93 : -armSwing,
       clap ? .63 : 0,
-      clap ? .76-.42*Math.sin(t*13) : gesture === 'point' ? 1.48 : gesture === 'wave' ? 2+.42*Math.sin(t*13) : dance ? .77+.57*Math.sin(t*11) : .15*Math.sin(t*3));
-    legs.current.rotation.x = mode === 'walk' ? .45*Math.sin(t*7) : 0;
+      clap ? .76-.42*Math.sin(t*13) : gesture === 'point' ? 1.48 : gesture === 'wave' ? 2+.42*Math.sin(t*13) : dance ? .77+.57*Math.sin(t*11) : (0.12 + walkAmt * 0.08 + (walkAmt < 0.05 ? .035*Math.sin(t*2.8) : 0))
+    );
   });
   const face = rabbit ? '#fff4dc' : skin;
   const shift = isSeated ? -.16 : 0;
+  const hair = player ? '#4f2839' : '#4c273a';
+  const pants = player ? '#3b325e' : c;
   return <group position={p} rotation={[0,faced,0]}>
     <group ref={body}>
-      <group ref={legs}>{[-.2,.2].map(x=><group key={x}>
-        <Ball p={[x,isSeated?.34:.24,isSeated?.18:0]} s={[.15,isSeated?.15:.26,isSeated?.26:.14]} c={c}/>
-        <Ball p={[x,.1,isSeated?.4:.1]} s={[.17,.11,.23]} c="#513969"/>
+      {/* Legs & stylized sneakers */}
+      <group>{[-.14,.14].map((x,i)=><group key={x} ref={node=>{if(node)legs.current[i]=node;}} position={[x,isSeated?.34:.42,isSeated?.18:0]}>
+        <Ball p={[0,isSeated?0:-.14,0]} s={[.105,isSeated?.14:.21,isSeated?.21:.11]} c={pants}/>
+        <Ball p={[0,isSeated?-.18:-.32,isSeated?.22:.035]} s={[.11,.085,.17]} c={player?'#f46094':'#513969'}/>
+        <Ball p={[0,isSeated?-.23:-.36,isSeated?.22:.04]} s={[.115,.038,.178]} c="#fff6e6"/>
       </group>)}</group>
-      <Ball p={[0,.67+shift,0]} s={[.34,.43,.24]} c={c}/>
+      {/* Torso, collar, tunic hem & belt */}
+      <Disc p={[0,.63+shift,0]} top={.21} base={.27} h={.4} c={c} n={16}/>
+      <Disc p={[0,.51+shift,0]} top={.245} base={.245} h={.06} c="#ffd56b" n={16}/>
+      <Box p={[0,.51+shift,.235]} s={[.07,.065,.04]} c="#fff3c4" r={0.015}/>
+      <Disc p={[0,.83+shift,0]} top={.16} base={.2} h={.06} c="#fff6e6" n={16}/>
+      {player&&<group position={[0,.66+shift,-.23]}>
+        <Box p={[0,0,0]} s={[.26,.28,.12]} c="#f289b5" r={0.05}/>
+        <Box p={[0,.09,.02]} s={[.24,.08,.11]} c="#ffd56b" r={0.03}/>
+      </group>}
+      {/* Head, expressive eyes, nose & styled hair */}
       <group ref={faceGroup} position={[0,shift,0]}>
-        <Ball p={[0,1.27,.015]} s={[.34,.35,.29]} c={face}/>
-        {!rabbit&&<><Ball p={[0,1.48,-.035]} s={[.35,.19,.29]} c="#4c273a"/><Ball p={[-.16,1.47,.16]} s={[.22,.17,.15]} c="#4c273a"/></>}
+        <Ball p={[0,1.06,.02]} s={[.08,.11,.08]} c={face}/>
+        <Ball p={[0,1.29,.015]} s={[.31,.31,.28]} c={face}/>
+        {!rabbit&&<>
+          <Ball p={[0,1.37,-.05]} s={[.33,.28,.3]} c={hair}/>
+          <Ball p={[-.16,1.42,.15]} s={[.17,.14,.14]} c={hair}/>
+          <Ball p={[.14,1.44,.16]} s={[.15,.12,.13]} c={hair}/>
+          {[-1,1].map(s=><Ball key={s} p={[s*.24,1.27,-.03]} s={[.11,.19,.14]} c={hair}/>)}
+          {player&&<group position={[0,1.52,-.2]}>
+            <Ball p={[0,0,0]} s={[.13,.13,.13]} c={hair}/>
+            <Disc p={[0,.04,.07]} top={.085} base={.085} h={.04} c="#ffd56b" n={12}/>
+          </group>}
+        </>}
         {[-1,1].map(i=><group key={i}>
-          <Ball p={[i*.15,1.29,.278]} s={[.044,.057,.028]} c="#342446"/>
-          <Ball p={[i*.15-.014,1.31,.299]} s={[.012,.017,.009]} c="#fff3df"/>
-          <Ball p={[i*.22,1.19,.245]} s={[.056,.032,.02]} c="#ff8ea6"/>
-          {rabbit&&<><Ball p={[i*.16,1.71,0]} s={[.105,.31,.09]} c={face}/><Ball p={[i*.16,1.73,.072]} s={[.053,.22,.025]} c="#ff8ea6"/></>}
+          <Ball p={[i*.115,1.29,.265]} s={[.044,.056,.026]} c="#2f2042"/>
+          <Ball p={[i*.115-.012,1.31,.284]} s={[.014,.018,.01]} c="#ffffff"/>
+          <Ball p={[i*.185,1.21,.23]} s={[.052,.028,.02]} c="#ff8ea6"/>
+          {rabbit&&<><Ball p={[i*.13,1.69,0]} s={[.095,.29,.08]} c={face}/><Ball p={[i*.13,1.71,.065]} s={[.048,.2,.024]} c="#ff8ea6"/></>}
         </group>)}
-        <Ball p={[0,1.168,.284]} s={[.068,.036,.023]} c="#7b3a4b"/>
+        <Ball p={[0,1.225,.282]} s={[.032,.024,.024]} c={rabbit?'#ff8ea6':'#e09172'}/>
+        <Ball p={[0,1.165,.272]} s={[.058,.025,.02]} c="#8a384e"/>
+        {rabbit&&<Ball p={[0,.52,-.26]} s={[.09,.09,.09]} c="#fff8ec"/>}
       </group>
-      {[-1,1].map((side,index)=><group key={side} ref={node=>{if(node)arms.current[index]=node;}} position={[side*.32,.89+shift,0]}>
-        <Ball p={[side*.09,-.17,.03]} s={[.117,.26,.12]} c={face}/>
+      {/* Articulated sleeves & hands */}
+      {[-1,1].map((side,index)=><group key={side} ref={node=>{if(node)arms.current[index]=node;}} position={[side*.26,.79+shift,0]}>
+        <Ball p={[side*.035,-.1,.01]} s={[.09,.15,.09]} c={c}/>
+        <Ball p={[side*.055,-.23,.03]} s={[.078,.09,.08]} c={face}/>
         {side===1 && actor?.gesture==='gift'&&<group ref={offer} position={[.1,-.42,.08]} scale={.45} visible={false}><Balloon p={[0,-.58,0]} c="#ffd632"/></group>}
       </group>)}
     </group>
@@ -206,7 +289,7 @@ export function Vehicle({index=0,active=false,npc=false}:{index?:number;active?:
   const decorated=useGame(s=>s.decorated);
   useFrame((_,dt)=>{
     const speed=active?car.speed:npc?5:0;
-    wheels.current.forEach((w,i)=>{w.rotation.x+=dt*speed*2.7;w.rotation.y=i<2&&active?car.steer*.32:0;});
+    wheels.current.forEach((w,i)=>{w.rotation.x-=dt*speed*2.7;w.rotation.y=i<2&&active?car.steer*.32:0;});
     if(door.current) door.current.rotation.y=active?car.door:0;
     if(etc.current) {etc.current.position.y=Math.min(Math.abs(speed)*0.005,0.06)*Math.sin(performance.now()/75);etc.current.rotation.z=active?car.steer*speed*0.004:0;}
   });

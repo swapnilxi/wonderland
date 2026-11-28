@@ -125,8 +125,13 @@ export function chime(kind: Sound = 'discover') {
   if (!enabled || !context || !master) return;
   const now = context.currentTime + .005;
   if (kind === 'horn') {
-    tone(224, .3, 'triangle', .22, now, master);
-    tone(286, .26, 'sine', .1, now, master);
+    // Playful Noddy-style two-tone toy car "parp-parp!" horn
+    tone(622, .11, 'triangle', .22, now, master, 698);
+    tone(932, .11, 'sine', .11, now, master, 1046);
+    tone(311, .11, 'sawtooth', .055, now, master, 349);
+    tone(698, .18, 'triangle', .24, now + .145, master, 784);
+    tone(1046, .18, 'sine', .12, now + .145, master, 1175);
+    tone(349, .18, 'sawtooth', .06, now + .145, master, 392);
   } else if (kind === 'penguin' || kind === 'animal') {
     tone(kind === 'penguin' ? 575 : 420, .18, 'triangle', .18, now, master, 810);
     tone(820, .18, 'sine', .15, now + .13, master, 605);

@@ -15,7 +15,7 @@ export const clearInput = () => {
   input.rideHeld.clear();
   input.ridePulse.clear();
 };
-export const liveView: View = { x: 0, z: 17, yaw: 0, pitch: -.06 };
+export const liveView: View & { speed?: number } = { x: 0, z: 17, yaw: 0, pitch: -.06, speed: 0 };
 export const cameraView = { yaw: 0 };
 export const viewZoom = { factor:1, adjust(delta:number){this.factor=Math.max(.63,Math.min(1.26,this.factor*Math.exp(delta)));} };
 export const car = { x: 10, z: 15, yaw: 0, speed: 0, steer: 0, door: 0, entry: 0, parked: false };
