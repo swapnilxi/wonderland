@@ -35,7 +35,7 @@ export type Game = {
   startSurprise: () => void; skipSurprise: () => void;
   show: SkyShow | null; skySeen: boolean; gateOpen: boolean;
   driving: boolean; drove: boolean; walked: boolean; vehicle: number; camera: number; horn: number; hornX: number; hornZ: number;
-  joined: boolean; tour: boolean; destination: string; decorated: boolean;
+  joined: boolean; paradeAt: number; tour: boolean; destination: string; decorated: boolean;
   spawn: View; trip: number; snap: boolean; panel: string; ride: string; watching: boolean;
   phase: Phase; ends: number; span: number; lightFrom: number; found: string[];
   focus: string; near: string; notice: string; reduced: boolean; third: boolean;
@@ -69,7 +69,7 @@ export const useGame = create<Game>((set, get) => ({
   },
   show: null, skySeen: false, gateOpen: false,
   driving: false, drove:false, walked:false, vehicle: 0, camera: 0, horn: 0, hornX: 0, hornZ: 0,
-  joined: false, tour: false, destination: '', decorated: false,
+  joined: false, paradeAt: 0, tour: false, destination: '', decorated: false,
   spawn: { ...liveView }, trip: 0, snap: true, panel: '', ride: '', watching: false,
   phase: 'DAY', ends: 0, span: phaseSeconds('DAY'), lightFrom: 0, found: [],
   focus: '', near: '', notice: '', reduced: false, third: true, quality: 'medium', audioOn: false, controlSide: 'left', oneThumbDrive: false,

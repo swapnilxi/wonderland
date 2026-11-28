@@ -43,6 +43,7 @@ function Movement({activate}:{activate:(id:string)=>void}) {
   const lookVel = useRef({ yaw:0, pitch:0 });
   const driveLook = useRef({ yaw:0, pitch:0, active:false, camera:0 });
   const avatarYaw = useRef(0);
+  const walkTurn = useRef(0);
   const zoomSmooth = useRef(1);
   const orbitSmooth = useRef({ yaw: liveView.yaw, pitch: liveView.pitch, x: liveView.x, z: liveView.z, ready: false });
   const pose = useMemo(()=>({
@@ -290,7 +291,9 @@ function Movement({activate}:{activate:(id:string)=>void}) {
           if(Math.abs(lookVel.current.pitch)<0.02)lookVel.current.pitch=0;
         }
       }
-      let x=moving?input.x+key('d','arrowright')-key('a','arrowleft'):0;
+      walkTurn.current=damp(walkTurn.current,moving?input.x*1.65:0,7,dt);
+      if(moving)liveView.yaw-=walkTurn.current*dt;
+      let x=moving?key('d','arrowright')-key('a','arrowleft'):0;
       let z=moving?-input.y+key('w','arrowup')-key('s','arrowdown'):0;
       const mag=Math.hypot(x,z);
       if(mag>1){x/=mag;z/=mag;}
@@ -381,8 +384,8 @@ function Movement({activate}:{activate:(id:string)=>void}) {
       }else{
         avatar.current.position.set(liveView.x,0,liveView.z);
         const moveLen=Math.hypot(speed.current.x,speed.current.z);
-        if(moveLen>.15){
-          const targetYaw=Math.atan2(speed.current.x,speed.current.z);
+        if(moveLen>.15||Math.abs(walkTurn.current)>.04){
+          const targetYaw=moveLen>.15?Math.atan2(speed.current.x,speed.current.z):liveView.yaw+Math.PI;
           const diff=Math.atan2(Math.sin(targetYaw-avatarYaw.current),Math.cos(targetYaw-avatarYaw.current));
           avatarYaw.current+=diff*(1-Math.exp(-dt*9));
         }

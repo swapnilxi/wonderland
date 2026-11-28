@@ -211,32 +211,42 @@ export function Character({rabbit=false,c='#ff4865',skin='#ae6643',mode='idle',p
       <Disc p={[0,.51+shift,0]} top={.245} base={.245} h={.06} c="#ffd56b" n={16}/>
       <Box p={[0,.51+shift,.235]} s={[.07,.065,.04]} c="#fff3c4" r={0.015}/>
       <Disc p={[0,.83+shift,0]} top={.16} base={.2} h={.06} c="#fff6e6" n={16}/>
+      {/* Snug chibi neck base and rounded collar rim */}
+      <Ring p={[0,.845+shift,.01]} r={.165} w={.038} c="#fff6e6" flat/>
+      <Ball p={[0,.885+shift,.01]} s={[.11,.095,.10]} c={face}/>
+      {/* Cute little neck bow / collar tie */}
+      <Ball p={[0,.83+shift,.19]} s={[.032,.032,.026]} c={player?'#ff5983':'#ffd56b'}/>
+      <Box p={[-.042,.83+shift,.185]} s={[.052,.034,.022]} c={player?'#ff7599':'#ffe082'} r={0.01}/>
+      <Box p={[.042,.83+shift,.185]} s={[.052,.034,.022]} c={player?'#ff7599':'#ffe082'} r={0.01}/>
       {player&&<group position={[0,.66+shift,-.23]}>
         <Box p={[0,0,0]} s={[.26,.28,.12]} c="#f289b5" r={0.05}/>
         <Box p={[0,.09,.02]} s={[.24,.08,.11]} c="#ffd56b" r={0.03}/>
       </group>}
       {/* Head, expressive eyes, nose & styled hair */}
       <group ref={faceGroup} position={[0,shift,0]}>
-        <Ball p={[0,1.06,.02]} s={[.08,.11,.08]} c={face}/>
-        <Ball p={[0,1.29,.015]} s={[.31,.31,.28]} c={face}/>
+        {/* Upper neck bridging directly into the head with zero gap */}
+        <Ball p={[0,.96,.015]} s={[.11,.11,.10]} c={face}/>
+        <Ball p={[0,1.25,.015]} s={[.32,.31,.29]} c={face}/>
         {!rabbit&&<>
-          <Ball p={[0,1.37,-.05]} s={[.33,.28,.3]} c={hair}/>
-          <Ball p={[-.16,1.42,.15]} s={[.17,.14,.14]} c={hair}/>
-          <Ball p={[.14,1.44,.16]} s={[.15,.12,.13]} c={hair}/>
-          {[-1,1].map(s=><Ball key={s} p={[s*.24,1.27,-.03]} s={[.11,.19,.14]} c={hair}/>)}
-          {player&&<group position={[0,1.52,-.2]}>
+          <Ball p={[0,1.33,-.05]} s={[.34,.28,.31]} c={hair}/>
+          <Ball p={[-.16,1.38,.15]} s={[.17,.14,.14]} c={hair}/>
+          <Ball p={[.14,1.40,.16]} s={[.15,.12,.13]} c={hair}/>
+          {[-1,1].map(s=><Ball key={s} p={[s*.24,1.23,-.03]} s={[.11,.19,.14]} c={hair}/>)}
+          {[-1,1].map(s=><Ball key={'ear-'+s} p={[s*.27,1.23,.01]} s={[.042,.058,.035]} c={face}/>)}
+          {player&&<group position={[0,1.48,-.2]}>
             <Ball p={[0,0,0]} s={[.13,.13,.13]} c={hair}/>
             <Disc p={[0,.04,.07]} top={.085} base={.085} h={.04} c="#ffd56b" n={12}/>
           </group>}
         </>}
         {[-1,1].map(i=><group key={i}>
-          <Ball p={[i*.115,1.29,.265]} s={[.044,.056,.026]} c="#2f2042"/>
-          <Ball p={[i*.115-.012,1.31,.284]} s={[.014,.018,.01]} c="#ffffff"/>
-          <Ball p={[i*.185,1.21,.23]} s={[.052,.028,.02]} c="#ff8ea6"/>
-          {rabbit&&<><Ball p={[i*.13,1.69,0]} s={[.095,.29,.08]} c={face}/><Ball p={[i*.13,1.71,.065]} s={[.048,.2,.024]} c="#ff8ea6"/></>}
+          <Ball p={[i*.115,1.25,.275]} s={[.046,.058,.026]} c="#2f2042"/>
+          <Ball p={[i*.115-.013,1.27,.295]} s={[.016,.02,.01]} c="#ffffff"/>
+          <Ball p={[i*.115+.013,1.235,.292]} s={[.009,.011,.008]} c="#ffffff"/>
+          <Ball p={[i*.185,1.17,.24]} s={[.054,.03,.02]} c="#ff8ea6"/>
+          {rabbit&&<><Ball p={[i*.13,1.65,0]} s={[.095,.29,.08]} c={face}/><Ball p={[i*.13,1.67,.065]} s={[.048,.2,.024]} c="#ff8ea6"/></>}
         </group>)}
-        <Ball p={[0,1.225,.282]} s={[.032,.024,.024]} c={rabbit?'#ff8ea6':'#e09172'}/>
-        <Ball p={[0,1.165,.272]} s={[.058,.025,.02]} c="#8a384e"/>
+        <Ball p={[0,1.185,.288]} s={[.03,.022,.024]} c={rabbit?'#ff8ea6':'#e09172'}/>
+        <Ball p={[0,1.125,.278]} s={[.058,.025,.02]} c="#8a384e"/>
         {rabbit&&<Ball p={[0,.52,-.26]} s={[.09,.09,.09]} c="#fff8ec"/>}
       </group>
       {/* Articulated sleeves & hands */}

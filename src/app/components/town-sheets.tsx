@@ -130,7 +130,7 @@ export function TownSheets({state,position,seconds,volume,close,menu,onVolume,pi
   }
   if(panel==='controls'){
     return sheet('How to play',<>
-      <p>Walk with the joystick or WASD. Swipe or drag to look around. Tap nearby things or press E to interact.</p>
+      <p>Push the joystick up or down to walk, left or right to turn. Swipe or drag to look around. Tap nearby things or press E to interact.</p>
       <p>After choosing a car, steer with the joystick or A and D. Use the pedals or W and S to drive. In one-thumb mode, push the joystick up to accelerate or down to brake and reverse.</p>
       <p>Pick a stop on the map or follow the birthday journey. You can pause the guide at any time.</p>
     </>);

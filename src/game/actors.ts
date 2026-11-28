@@ -28,6 +28,8 @@ export const animals = [
   { name: 'Kitten', fur: '#e88d9c', ears: '#fbc99d', x: 13.3, z: -.55, phrase: 'Mew!' },
   { name: 'Duckling', fur: '#ffd632', ears: '#ff943d', x: 14.8, z: 1.5, phrase: 'Quack!' },
   { name: 'Bird', fur: '#39bdf8', ears: '#ffd632', x: 13.1, z: 2, phrase: 'Tweet tweet!' },
+  { name: 'Lamb', fur: '#fff7e8', ears: '#efb8d4', x: 11.1, z: -2.15, phrase: 'Bounce with me!' },
+  { name: 'Fox', fur: '#ed9855', ears: '#fff0c9', x: 17.1, z: -2.1, phrase: 'Let’s play!' },
 ] as const satisfies readonly (Omit<Actor, 'id' | 'kind'> & { fur: string; ears: string })[];
 
 export const penguins = [

@@ -6,9 +6,8 @@ import { Icon, IconButton, TapCue } from './game-ui';
 
 export function Invite({open,fallback,onUnfold,audioOn,onAudio}:{open:(guided:boolean)=>void;fallback:boolean;onUnfold:()=>void;audioOn:boolean;onAudio:()=>void}) {
   const [chosen,setChosen]=useState('');
-  const [opened,setOpened]=useState(fallback), [hydrated,setHydrated]=useState(false);
+  const [opened,setOpened]=useState(fallback), [hydrated,setHydrated]=useState(true);
   const animating=useRef(false);
-  useEffect(()=>setHydrated(true),[]);
   const envelope=useRef<HTMLButtonElement>(null), ticket=useRef<HTMLElement>(null);
   const unfold=()=>{
     if(opened||animating.current||!envelope.current||!ticket.current)return;
@@ -31,7 +30,7 @@ export function Invite({open,fallback,onUnfold,audioOn,onAudio}:{open:(guided:bo
     <section className="invite-paper" data-enter>
       {(opened||audioOn)&&<IconButton name={audioOn?'sound':'mute'} className="invitation-audio" label={audioOn?'Mute town audio':'Enable town audio'} onClick={onAudio}/>}
       {!opened&&<div className="letter-stage">
-        <button className="envelope" ref={envelope} disabled={!hydrated} onClick={unfold} aria-label="Tap to open" data-cue={hydrated||undefined}>
+        <button className="envelope" ref={envelope} onClick={unfold} aria-label="Tap to open" data-cue="true">
           <span className="envelope-lining"/><span className="envelope-flap"/><span className="wax-seal">♥</span>
           <span className="envelope-note">A Magical Experience</span>{hydrated&&<TapCue/>}
         </button>

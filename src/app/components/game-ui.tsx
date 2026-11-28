@@ -81,7 +81,7 @@ export function Joystick({driving,oneThumb,cue=false}:{driving:boolean;oneThumb:
     setPoint([0,0]);
   };
   useEffect(()=>()=>{input.x=input.y=0;},[]);
-  return <div className="joystick" data-cue={cue||undefined} aria-label={driving?(oneThumb?'One-thumb driving joystick':'Steering joystick'):'Movement joystick'}
+  return <div className="joystick" data-cue={cue||undefined} aria-label={driving?(oneThumb?'One-thumb driving joystick':'Steering joystick'):'Walking joystick: up and down to walk, left and right to turn'}
     onPointerDown={event=>{
       if(pointer.current!==null)return;
       pointer.current=event.pointerId;

@@ -87,7 +87,7 @@ export default function Home() {
   },[volume]);
   const cheer=useCallback(()=>{
     const game=useGame.getState();
-    useGame.setState({joined:true,decorated:true,panel:''});
+    useGame.setState({joined:true,paradeAt:performance.now(),decorated:true,panel:''});
     burst(liveView.x,1.4,liveView.z,'confetti');
     chime('celebrate');
     if(atDestination('parade',liveView))game.record('parade');
@@ -379,7 +379,7 @@ export default function Home() {
     stopWatching();
     close();
     clearInput();
-    useGame.setState({joined:false,show:null,notice:''});
+    useGame.setState({joined:false,paradeAt:0,show:null,notice:''});
     setStarted(false);
   };
   const resetCar=()=>{

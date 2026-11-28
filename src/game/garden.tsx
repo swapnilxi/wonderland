@@ -28,13 +28,14 @@ function Animal({ index, activate }: { index: number; activate: (id: string) => 
     const t = clock.elapsedTime + index;
     const now = performance.now();
     const active = (reactions.get(actor.id) ?? 0) > now;
-    const dancing = active || environment.celebration > .04 || nearHorn(actor, now);
+    const paradeAt=useGame.getState().paradeAt;
+    const dancing = active || environment.celebration > .04 || nearHorn(actor, now) || paradeAt>0&&now-paradeAt<12000;
     const follow = active && index === 0;
     const tx = follow ? T.MathUtils.clamp(liveView.x, 10, 18) : actor.x + (index===1 ? Math.sin(t) * .66 : 0);
     const tz = follow ? T.MathUtils.clamp(liveView.z + .85, -1, 7) : actor.z;
     m.position.x = T.MathUtils.damp(m.position.x, tx, 3, dt);
     m.position.z = T.MathUtils.damp(m.position.z, tz, 3, dt);
-    m.position.y = index===7 ? 1.1+Math.sin(t*4)*.2 : index===6 ? .1 : dancing ? Math.abs(Math.sin(t*7))*.22 : index===0 ? Math.abs(Math.sin(t*2))*.065 : 0;
+    m.position.y = index===7 ? 1.1+Math.sin(t*4)*.2 : index===6 ? .1 : dancing ? Math.abs(Math.sin(t*7))*.22 : index===0||index===8 ? Math.abs(Math.sin(t*2.8))*.075 : 0;
     m.rotation.y = dancing ? Math.sin(t*6)*.45 : index===1 ? Math.sin(t)*.9 : 0;
     if (tail.current) tail.current.rotation.y = Math.sin(t*(index===4?12:4))*.63;
     if (wing.current) wing.current.rotation.z = Math.sin(t*13)*.4;
@@ -84,7 +85,8 @@ export function Penguin({ index, activate, aroundPlaza=false, midnight=false }: 
     const parade=aroundPlaza&&giftShow?.kind==='animals'&&now-giftShow.started<11000;
     const party=midnight||aroundPlaza&&surprise&&now-surprise.started>4100;
     const danceAngle=(now-(giftShow?.started??now))*.00076+index*.78;
-    const dancing = party || parade || greeted || nearHorn(actor, now) || !!show && environment.celebration>.04 || audioOn && index!==1 && t%7<1.3;
+    const paradeAt=useGame.getState().paradeAt;
+    const dancing = party || parade || greeted || nearHorn(actor, now) || paradeAt>0&&now-paradeAt<12000 || !!show && environment.celebration>.04 || audioOn && index!==1 && t%7<1.3;
     const following = greeted && index===0 && Math.hypot(liveView.x-actor.x,liveView.z-actor.z) < 4;
     const goalX = parade?Math.sin(danceAngle)*4.65:following ? T.MathUtils.clamp(liveView.x + .78, 15.8, 20.2) : actor.x + Math.cos(t * 1.27) * (sliding ? 1.05 : .32);
     const goalZ = parade?3.2+Math.cos(danceAngle)*1.92:following ? T.MathUtils.clamp(liveView.z - .9, 3.4, 8.1) : actor.z + Math.sin(t * 1.27) * (sliding ? .71 : .27);

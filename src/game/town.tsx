@@ -7,6 +7,7 @@ import { ParkGate, Wayfinding } from './extras';
 import { SurprisePlaza } from './surprise-plaza';
 import { AnimalGarden } from './garden';
 import { Dinner } from './dinner';
+import { burst } from './effects';
 import { people } from './actors';
 import { Cinema } from './cinema';
 import { Arch, Ball, Balloon, Box, Cake, Character, Disc, Flower, Glow, Ring, Sign, Tree, Tube, Vehicle } from './models';
@@ -104,6 +105,7 @@ const trafficRoute=new T.CurvePath<T.Vector3>();
 for(let i=0;i<lap.length;i++){const a=lap[i],b=lap[(i+1)%lap.length];trafficRoute.add(new T.LineCurve3(new T.Vector3(a[0],0,a[1]),new T.Vector3(b[0],0,b[1])));}
 function Traffic({index,parade=false}:{index:number;parade?:boolean}){
   const g=useRef<T.Group>(null);
+  const lastBurst=useRef(0);
   useFrame(({clock})=>{
     if(!g.current)return;
     const t=(clock.elapsedTime*(parade?.012:.018)+(parade?.18:index*.21))%1;
@@ -111,6 +113,14 @@ function Traffic({index,parade=false}:{index:number;parade?:boolean}){
     const heading=Math.atan2(p.x-next.x,p.z-next.z);
     g.current.position.set(p.x+Math.cos(heading)*(parade?.62:1.12),.035,p.z-Math.sin(heading)*(parade?.62:1.12));
     g.current.rotation.y=heading;
+    if(parade){
+      const now=performance.now();
+      const at=useGame.getState().paradeAt;
+      if(at>0&&now-at<11000&&now-lastBurst.current>650){
+        lastBurst.current=now;
+        burst(g.current.position.x,2.25,g.current.position.z,'confetti');
+      }
+    }
   });
   return <group ref={g}>{parade?<>
     <Box p={[0,.42,0]} s={[2.62,.62,5.45]} c="#ff414d" r={.2}/>
