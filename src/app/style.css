@@ -531,3 +531,24 @@ h1 em{font-size:.76em;letter-spacing:-.075em;font-weight:400;color:var(--berry)}
 .control-tools:has(button[disabled]){flex-wrap:wrap;max-width:250px;justify-content:flex-end}
 .context:disabled{opacity:.7;cursor:default}
 @media(max-width:500px){.dinner-menu{grid-template-columns:1fr}.dinner-menu button{min-height:84px}}
+
+.house-panel{position:absolute;left:50%;bottom:calc(var(--hud-bottom) + 12px);translate:-50% 0;width:min(520px,calc(100% - var(--hud-left) - var(--hud-right)));background:#fff8eceb;border:1.5px solid #ffd5e8;border-radius:20px;padding:12px 14px;box-shadow:0 12px 30px #2b153c2e;backdrop-filter:blur(10px);z-index:4;display:grid;gap:10px;color:#4a2346}
+.house-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.house-head strong{display:block;font-size:15px;line-height:1.2}
+.house-head small{display:block;font-size:11.5px;color:#7a4e73;margin-top:2px}
+.house-exit{display:inline-flex;align-items:center;gap:6px;border:0;border-radius:12px;padding:8px 12px;background:#ffe5f0;color:#6c2653;font-weight:700;font-size:12.5px;cursor:pointer;flex-shrink:0}
+.house-exit:active{transform:scale(.97)}
+.house-offers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.house-offer{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border:1.5px solid #f4d8e6;border-radius:14px;padding:10px 6px;background:#ffffffd9;color:#4a2346;font-weight:700;font-size:12px;text-align:center;cursor:pointer;position:relative;transition:transform .14s ease,border-color .14s ease,background .14s ease}
+.house-offer:hover,.house-offer:focus-visible{border-color:#ff73bb;background:#fff}
+.house-offer:active{transform:scale(.96)}
+.house-offer[data-picked]{border-color:#45b877;background:#f0fff6}
+.house-offer .offer-emoji{font-size:22px;line-height:1}
+.house-offer .offer-label{line-height:1.2}
+.house-offer svg{position:absolute;top:6px;right:6px;width:14px;height:14px;color:#2e9d5d}
+@media (max-width:480px){
+  .house-panel{padding:10px 11px;gap:8px}
+  .house-offers{gap:6px}
+  .house-offer{padding:8px 4px;font-size:11px}
+  .house-offer .offer-emoji{font-size:19px}
+}

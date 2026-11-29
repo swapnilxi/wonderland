@@ -1,5 +1,6 @@
 import { actorsById } from './actors';
 import { discoveries, rides } from './config';
+import { houseAt } from './houses';
 import { emptyCars, hasCarRoom, placeById } from './navigation';
 import { liveView, type Game } from './state';
 
@@ -28,6 +29,10 @@ export function contextualAction(state: Game): Action | null {
     const ec=emptyCars.find(c=>'empty-car:'+c.id===id);
     if(ec)return {id,label:'Drive '+ec.name.split(' ')[0],icon:'car',name:'Drive '+ec.name};
   }
+  if(id.startsWith('house:')){
+    const house=houseAt(+id.slice(6));
+    return {id,label:'Enter '+house.shortName,icon:'gate',name:'Enter '+house.name};
+  }
   if(id==='plaza'&&state.surpriseOpened)return {id,label:'Surprise gifts',icon:'gift'};
   if(placeActions[id])return {id,...placeActions[id]};
   const actor=actorsById.get(id);
@@ -49,6 +54,10 @@ export function secondaryAction(state: Game): Action | null {
   if(state.focus.startsWith('empty-car:')){
     const ec=emptyCars.find(c=>'empty-car:'+c.id===state.focus);
     if(ec)return {id:state.focus,label:'Drive '+ec.name.split(' ')[0],icon:'car',name:'Drive '+ec.name};
+  }
+  if(state.focus.startsWith('house:')&&primary.id!==state.focus){
+    const house=houseAt(+state.focus.slice(6));
+    return {id:state.focus,label:'Enter '+house.shortName,icon:'gate',name:'Enter '+house.name};
   }
   if(hasCarRoom(liveView))return {id:'sit-and-drive',label:'Sit & Drive',icon:'car',name:'Sit and drive a toy car'};
   return null;

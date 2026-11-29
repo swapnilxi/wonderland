@@ -6,7 +6,7 @@ import { nextStop, type JourneyStop, type Milestone, type Progress } from './jou
 
 type Phase = 'DAY' | 'SUNSET' | 'NIGHT' | 'SUNRISE';
 export type View = { x: number; z: number; yaw: number; pitch: number };
-export type ActivityKind = 'car' | 'dinner' | 'cinema' | 'ride' | 'surprise' | 'gift' | 'fireworks' | 'parade';
+export type ActivityKind = 'car' | 'dinner' | 'cinema' | 'ride' | 'surprise' | 'gift' | 'fireworks' | 'parade' | 'house';
 type ActivitySession = {
   kind: ActivityKind;
   view: View;
@@ -52,6 +52,7 @@ export type Game = {
   paradePausedAt:number; paradePauseDuration:number; paradeAct:number; paradePaused:boolean; paradeDone:boolean; paradeSession:number; paradeEffect:number; paradeEffectKind:string;
   joined: boolean; paradeAt: number; paradeView: boolean; tour: boolean; destination: string; decorated: boolean;
   spawn: View; trip: number; snap: boolean; panel: string; ride: string; watching: boolean;
+  house: number | null; houseItemAt: number; houseCollected: string[];
   phase: Phase; ends: number; span: number; lightFrom: number; found: string[];
   focus: string; near: string; notice: string; reduced: boolean; third: boolean;
   quality: keyof typeof birthday.graphics; audioOn: boolean;
@@ -72,7 +73,7 @@ export type Game = {
 };
 const exploreControls = {
   dinnerEatingAt:0, chairs: false, watching: false, driving: false, paradeView: false, ride: '', rideRunning: false, tour: false,
-  surprise: null, show: null, giftView: false, panel: '', external: false,
+  surprise: null, show: null, giftView: false, panel: '', external: false, house: null as number | null,
 };
 
 export const useGame = create<Game>((set, get) => ({
@@ -119,6 +120,7 @@ export const useGame = create<Game>((set, get) => ({
   paradePausedAt:0,paradePauseDuration:0,paradeAct:0,paradePaused:false,paradeDone:false,paradeSession:0,paradeEffect:0,paradeEffectKind:'',
   joined: false, paradeAt: 0, paradeView: false, tour: false, destination: '', decorated: false,
   spawn: { ...liveView }, trip: 0, snap: true, panel: '', ride: '', watching: false,
+  house: null, houseItemAt: 0, houseCollected: [],
   phase: 'DAY', ends: 0, span: phaseSeconds('DAY'), lightFrom: 0, found: [],
   focus: '', near: '', notice: '', reduced: false, third: true, quality: 'medium', audioOn: false, controlSide: 'left', oneThumbDrive: false,
   rideSession: 0, rideRunning: false, rideLaps: 0, rideProgress: 0, rideSpeed: 0, rideSpin: 0, cabin: 5,

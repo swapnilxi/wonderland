@@ -1,6 +1,7 @@
 'use client';
 import { eatingDuration } from './meals';
 import { GrandParade, paradeClock } from './parade';
+import { HOUSE_INTERIOR_ORIGIN } from './house-interior';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Bloom, EffectComposer } from '@react-three/postprocessing';
 import { memo, useEffect, useMemo, useRef } from 'react';
@@ -163,7 +164,7 @@ function Movement({activate}:{activate:(id:string)=>void}) {
       return;
     }
 
-    const playing = !state.panel && !state.watching && !state.ride && !state.paradeView;
+    const playing = !state.panel && !state.watching && !state.ride && !state.paradeView && state.house === null;
     const moving = playing && !state.chairs;
     const keys = input.keys;
     const key = (a:string,b:string)=>Number(keys.has(a)||keys.has(b));
@@ -171,7 +172,14 @@ function Movement({activate}:{activate:(id:string)=>void}) {
     let anchor = false;
     let movingSpeed = 0;
 
-    if(state.paradeView){
+    if(state.house !== null){
+      if(avatar.current)avatar.current.visible=false;
+      const aspect=camera instanceof T.PerspectiveCamera?camera.aspect:1;
+      const pullBack=aspect<1?Math.min(1.8,(1-aspect)*2.4):0;
+      pose.pos.set(HOUSE_INTERIOR_ORIGIN.x, 1.88, HOUSE_INTERIOR_ORIGIN.z + 3.35 + pullBack);
+      pose.look.set(HOUSE_INTERIOR_ORIGIN.x, 1.28, HOUSE_INTERIOR_ORIGIN.z - 1.45);
+      desiredFov=60;
+    } else if(state.paradeView){
       const aspect=camera instanceof T.PerspectiveCamera?camera.aspect:1;
       const distance=Math.max(16,10/Math.max(.35,aspect));
       const drift=state.reduced?0:Math.sin(paradeClock.time*.16)*.7;

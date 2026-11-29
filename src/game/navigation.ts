@@ -18,6 +18,10 @@ export const buildings = [
   [-22, 1, 3], [-27, 4, 3], [-22, 7, 3], [26, -20, 4], [28, -32, 4], [38, 7, 2], [42, 7, 2],
   [77, 4, 3], [84, 3, 3], [87, -8, 3], [41, -4, 3], [38, -11, 3], [40, -20, 3],
 ];
+export function houseDoor(index: number): Point {
+  const [bx, bz, br] = buildings[index] ?? [0, 0, 3];
+  return { x: bx, z: bz + br + .55 };
+}
 export const dinnerTables = [dinnerTable, { x: -18.6, z: -17.55 }, { x: -11.4, z: -17.55 }];
 
 const customApproaches: Record<string, Point & { reach: number }> = {
@@ -30,6 +34,7 @@ const customApproaches: Record<string, Point & { reach: number }> = {
   animals: { x: penguinPark.x, z: penguinPark.z + 4.03, reach: 3.15 },
   carousel: { x: 47, z: -9.6, reach: 2.95 },
   parade: { x: 62, z: -8, reach: 3.75 },
+  shops: { x: -18.8, z: 3.8, reach: 3.75 },
 };
 
 export const placeById = new Map(places.map(place => [place.id, place]));
@@ -160,6 +165,14 @@ export function nearbyActions(point: Point, target: string, driving: boolean) {
     const d = distance(discovery, point);
     if (d < 3.2 && d < closest && !(target === 'animals' && actorsById.has(focus))) {
       focus = discovery.id;
+      closest = d;
+    }
+  }
+  for (let i = 0; i < buildings.length; i++) {
+    const [bx, bz, br] = buildings[i];
+    const d = Math.hypot(point.x - bx, point.z - (bz + br));
+    if (d < 3.4 && d < closest) {
+      focus = 'house:' + i;
       closest = d;
     }
   }

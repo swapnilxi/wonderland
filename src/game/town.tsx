@@ -11,6 +11,8 @@ import { burst } from './effects';
 import { people, reactions } from './actors';
 import { ParadeFireworks } from './parade';
 import { Cinema } from './cinema';
+import { houseAt } from './houses';
+import { HouseInterior } from './house-interior';
 import { Arch, Ball, Balloon, Box, Cake, Character, Disc, Flower, Glow, Ring, Sign, Tree, Tube, Vehicle } from './models';
 import { buildings, emptyCars, lap, roads } from './navigation';
 import { Ride } from './rides';
@@ -61,15 +63,30 @@ function DiscoveryModel({d,activate}:{d:Discovery;activate:(id:string)=>void}){
     {!found&&<Glow p={[0,d.type==='rainbow'?3.8:2.95,0]} r={.075} c="#fff4a7"/>}
   </group>;
 }
-function Hut({x,z,index}:{x:number;z:number;index:number}){
+function Hut({x,z,index,activate}:{x:number;z:number;index:number;activate:(id:string)=>void}){
   const color=point(index);
-  return <group position={[x,0,z]}><Box p={[0,1.3,0]} s={[4.2,2.6,3.6]} c={color} r={.32}/>
+  const house=houseAt(index);
+  const door=useRef<T.Group>(null);
+  const near=useGame(s=>s.focus==='house:'+index||s.house===index);
+  useFrame((_,dt)=>{
+    if(door.current)door.current.rotation.y=T.MathUtils.damp(door.current.rotation.y,near?-1.25:0,7,dt);
+  });
+  return <group position={[x,0,z]} onClick={e=>{e.stopPropagation();activate('house:'+index);}}>
+    <Box p={[0,1.3,0]} s={[4.2,2.6,3.6]} c={color} r={.32}/>
     <Box p={[0,.14,0]} s={[4.6,.29,3.93]} c={cream}/>
     <mesh position={[0,3,0]} rotation={[0,Math.PI/4,0]}><coneGeometry args={[3.15,1.8,4]}/><meshStandardMaterial color={point(index+3)}/></mesh>
-    <Box p={[0,.82,1.83]} s={[.91,1.66,.12]} c="#5f406e" r={.17}/>
+    {/* Dark cozy doorway recess & swinging door */}
+    <Box p={[0,.82,1.8]} s={[.88,1.62,.06]} c="#2a1936"/>
+    <group ref={door} position={[-.45,0,1.84]}>
+      <Box p={[.45,.82,0]} s={[.91,1.66,.1]} c="#5f406e" r={.12}/>
+      <Ball p={[.78,.82,.06]} s={[.06,.06,.06]} c={gold}/>
+    </group>
+    {/* Welcoming doormat & porch glow */}
+    <Box p={[0,.025,2.28]} s={[1.15,.04,.65]} c={house.accentColor} r={.04}/>
+    {near&&<Glow p={[0,1.82,1.95]} r={.14} c="#ffeaa3"/>}
     {[-1.2,1.2].map(w=><group key={w}><Box p={[w,1.46,1.81]} s={[.73,.85,.13]} c={cream}/><Box p={[w,1.46,1.9]} s={[.51,.66,.08]} c="#9ee8f2"/><Glow p={[w,1.47,1.97]} r={.08}/></group>)}
     {Array.from({length:7},(_,i)=><Box key={i} p={[(i-3)*.57,2.24,1.95]} s={[.57,.15,.77]} c={i%2?cream:color}/>)}
-    <Sign p={[0,2.53,1.88]} text={['Sweet Shop','Ice Cream','Popcorn','Birthday Bakery','Flower Shop','Toy Depot','Balloon Tickets','Candy Drive-Thru','Paint Shop','Windmill Café'][index%10]} width={2.77}/>
+    <Sign p={[0,2.53,1.88]} text={house.name} width={2.77}/>
   </group>;
 }
 function Castle(){
@@ -118,7 +135,8 @@ function Traffic({index,parade=false}:{index:number;parade?:boolean}){
     if(!g.current)return;
     const game=useGame.getState();
     const participating=parade&&game.joined;
-    const t=participating?((performance.now()-game.paradeAt)/1000*.013)%1:(clock.elapsedTime*(parade?.012:.018)+(parade?.18:index*.21))%1;
+    const elapsed=participating?Math.max(0,(performance.now()-game.paradeAt)/1000):Math.max(0,clock.elapsedTime);
+    const t=(elapsed*(participating?.013:parade?.012:.018)+(participating?0:parade?.18:index*.21))%1;
     const route=participating?parkParadeRoute:trafficRoute;
     const p=route.getPointAt(t), next=route.getPointAt((t+.002)%1);
     const heading=Math.atan2(p.x-next.x,p.z-next.z);
@@ -263,7 +281,8 @@ export function Town({activate}:{activate:(id:string)=>void}){
     {emptyCars.filter(ec=>!pickedCars.includes(ec.id)).map(ec=><group key={ec.id} position={[ec.x,.04,ec.z]} rotation={[0,ec.yaw,0]} onClick={e=>{e.stopPropagation();activate('empty-car:'+ec.id);}}>
       <Vehicle index={ec.vehicle}/>
     </group>)}
-    {buildings.map(([x,z],i)=><Hut key={i} x={x} z={z} index={i}/>)}
+    {buildings.map(([x,z],i)=><Hut key={i} x={x} z={z} index={i} activate={activate}/>)}
+    <HouseInterior activate={activate}/>
     <StaticScenery>{Array.from({length:40},(_,i)=>{
       const x=-32+(i*17.381)%126,z=i%2?-48.5:27.4;
       return <Tree key={i} p={[x,0,z]} c={i%4===0?'#ff73bb':i%3===0?'#86d044':'#39b96a'} size={.73+(i%5)*.12}/>;

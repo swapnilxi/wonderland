@@ -3,6 +3,7 @@ import { journeyStop, journeyStops, journeyTotal } from '../../game/journey';
 import { placeById, travelTo, visitJourney, type Point } from '../../game/navigation';
 import type { Game } from '../../game/state';
 import { RidePanel } from './ride-panel';
+import { HousePanel } from './house-panel';
 import { Icon, IconButton, Joystick, LookPad, Pedal, SteerArrow, TapCue } from './game-ui';
 
 export type Compass = { active: boolean; place: string; angle: number; remaining: number };
@@ -37,10 +38,10 @@ export function TownHud({state,location,compass,activate,audio,menu,openCars,lea
       </nav>
     </header>
     <div className="hud-tools">
-      {!state.driving&&!state.ride&&!modal&&state.near!=='parade'&&<button type="button" className="parade-watch-btn" aria-label="Start Parade" onClick={watchParade}>
+      {!state.driving&&!state.ride&&state.house===null&&!modal&&state.near!=='parade'&&<button type="button" className="parade-watch-btn" aria-label="Start Parade" onClick={watchParade}>
         <Icon name="parade"/><span>Start Parade</span>
       </button>}
-      {!state.driving&&!modal&&<button className="drive-shortcut" aria-label="Toy cars" onClick={openCars}>
+      {!state.driving&&state.house===null&&!modal&&<button className="drive-shortcut" aria-label="Toy cars" onClick={openCars}>
         <Icon name="car"/><span>Drive</span>
       </button>}
       <div className="guide-corner" data-driving={state.driving||undefined}>
@@ -62,7 +63,8 @@ export function TownHud({state,location,compass,activate,audio,menu,openCars,lea
       </div>
     </div>
     {!modal&&state.ride&&<RidePanel state={state} options={()=>menu('ride-options')} exit={leaveRide}/>}
-    {!modal&&!state.ride&&<div className="controls">
+    {!modal&&state.house!==null&&<HousePanel state={state} activate={activate} exit={()=>state.exitActivity('house')}/>}
+    {!modal&&!state.ride&&state.house===null&&<div className="controls">
       {!state.chairs&&!state.ride&&<Joystick key={state.driving?'drive':'walk'} driving={state.driving} oneThumb={state.oneThumbDrive} cue={cueMovement}/>}
       <div className="control-right">
         <div className="control-actions">

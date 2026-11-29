@@ -9,9 +9,11 @@ import { audioVolume, chime, disableAudio, enableAudio } from '../game/audio';
 import { birthday, discoveries, places, rides } from '../game/config';
 import { burst, lastToast } from '../game/effects';
 import { dinnerMenu, eatingDuration } from '../game/meals';
+import { houseAt } from '../game/houses';
+import { HOUSE_INTERIOR_ORIGIN } from '../game/house-interior';
 import { journeyStop, waypoint } from '../game/journey';
 import { attachFilm, birthdayFilm, enableFilmSound, film, filmDuration, filmTitle, syncFilmSound, updateFilmProgress, pauseFilm, playFilm, replayFilm, seekFilm } from '../game/media';
-import { approaches, atDestination, distance, emptyCars, enterCar, exitCar, nearActor, placeById, roadRoute, routeIndicator, travelTo, travelToPoint } from '../game/navigation';
+import { approaches, atDestination, distance, emptyCars, enterCar, exitCar, houseDoor, nearActor, placeById, roadRoute, routeIndicator, travelTo, travelToPoint } from '../game/navigation';
 import { pointing } from '../game/pointing';
 import { surpriseGifts,surpriseName,surprisePlaza } from '../game/surprise';
 import { cameraView, car, clearInput, input, liveView, tickShow, tickSurprise, useGame } from '../game/state';
@@ -167,6 +169,39 @@ export default function Home() {
           useGame.setState({notice:'Hopped into '+ec.name+'! Use arrows or joystick, and tap Horn!'});
         }
       }
+      return;
+    }
+    if(id.startsWith('house:')){
+      const index=+id.slice(6);
+      const house=houseAt(index);
+      const door=houseDoor(index);
+      if(distance(door,liveView)>5.4){
+        travelToPoint(door.x,door.z+.65);
+        useGame.setState({notice:'Outside '+house.name+' — tap Enter to step inside!'});
+        return;
+      }
+      if(game.driving)exitCar(true);
+      if(!game.enterActivity('house',{house:index,notice:'Welcome to '+house.name+'!'}))return;
+      chime('ride');
+      return;
+    }
+    if(id.startsWith('house-offer:')){
+      const [,idxStr,offerId]=id.split(':');
+      const index=+idxStr;
+      const house=houseAt(index);
+      const offerIndex=house.offers.findIndex(o=>o.id===offerId);
+      const offer=house.offers[offerIndex];
+      if(!offer)return;
+      const key=index+':'+offer.id;
+      const collected=game.houseCollected.includes(key)?game.houseCollected:[...game.houseCollected,key];
+      burst(HOUSE_INTERIOR_ORIGIN.x+(offerIndex-1)*1.35,1.45,HOUSE_INTERIOR_ORIGIN.z-.95,offer.effect??'confetti');
+      chime(offer.chime??'discover');
+      useGame.setState({
+        houseItemAt:performance.now(),
+        houseCollected:collected,
+        notice:offer.message,
+        ...(offer.reward==='decorate-car'?{decorated:true}:{}),
+      });
       return;
     }
     if(id==='parked-car'||id==='sit-and-drive'){
@@ -469,7 +504,7 @@ export default function Home() {
   const nearby=state.near==='plaza'?placeById.get('plaza'):state.ride?placeById.get(state.ride):state.chairs?placeById.get('dinner'):places.reduce((best,place)=>
     distance(place,hud.position)<distance(best,hud.position)?place:best);
   const atEntrance=!state.ride&&Math.abs(hud.position.x)<4.6&&hud.position.z>10.5&&hud.position.z<21;
-  const location=atEntrance?'Wonderland entrance':nearby?shortLocations[nearby.id]??nearby.name:'Wonderland';
+  const location=state.house!==null?houseAt(state.house).name:atEntrance?'Wonderland entrance':nearby?shortLocations[nearby.id]??nearby.name:'Wonderland';
   const movieTime=film.element?.currentTime??0;
   const movieLength=film.element?film.element.duration:filmDuration;
   const movieProgress=Number.isFinite(movieLength)&&movieLength>0?Math.min(1,movieTime/movieLength):0;
