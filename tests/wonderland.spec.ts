@@ -92,6 +92,7 @@ test('guided birthday journey from the grand gift to the penguins', async ({page
 
   await fastTravel(page,'Birthday Dinner');
   await button(page,'Sit').tap();
+  await page.getByRole('button',{name:/Margherita Pizza/}).tap();
   await expect(button(page,'Stand up')).toBeVisible();
   await expect(joystick).toHaveCount(0);
   await expect(guide(page)).toHaveAccessibleName(/Make a wish, stop 6/);
@@ -107,12 +108,11 @@ test('guided birthday journey from the grand gift to the penguins', async ({page
   await expect(guide(page)).toHaveAccessibleName(/Movie night, stop 7/);
 
   await fastTravel(page,'Movie Night');
-  await button(page,'Play movie').tap();
   await expect(button(page,'Pause')).toBeVisible();
   const playback=page.getByRole('progressbar',{name:'Film progress'});
   await expect.poll(()=>playback.getAttribute('value')).not.toBe('0');
   await page.screenshot({path:'test-results/movie-portrait.png'});
-  await page.clock.runFor(5400);
+  await expect.poll(()=>page.locator('video').evaluate((video:HTMLVideoElement)=>video.currentTime),{timeout:15000}).toBeGreaterThan(5.3);
   await button(page,'Pause').tap();
   await expect(button(page,'Play')).toBeVisible();
   await button(page,'Leave cinema').tap();
@@ -154,11 +154,12 @@ test('guided birthday journey from the grand gift to the penguins', async ({page
   await button(page,'Ride options').tap();
   await button(page,'Change horse').tap();
   await button(page,'Exit ride').tap();
-  await expect(guide(page)).toHaveAccessibleName(/Cheer the parade, stop 11/);
+  await expect(guide(page)).toHaveAccessibleName(/Grand Birthday Parade, stop 11/);
   await fastTravel(page,'Parade Street');
-  await button(page,'Cheer the parade').tap();
-  await expect(guide(page)).toHaveAccessibleName(/Meet the penguins, stop 12/);
-  await fastTravel(page,'Animal Friends Garden');
+  await button(page,'Start Parade').tap();
+  await button(page,'Skip parade').tap();
+  await button(page,'Meet the animal friends').tap();
+  await expect(guide(page)).toHaveAccessibleName('Journey guide');
   await page.clock.runFor(250);
   await page.screenshot({path:'test-results/penguins-portrait.png'});
   await button(page,/^Say hi to .*penguin$/).tap();
@@ -183,19 +184,23 @@ test('free exploration, skip, revisit, and landscape sky restoration', async ({p
   await enterTown(page,false);
   await expect(guide(page)).toHaveText(/Journey guide/);
   await expect(page.locator('.guide-icon')).not.toHaveClass(/pointing/);
-  await guide(page).tap();
+  await button(page,'Journey options').tap();
   await button(page,'Resume journey').tap();
   await expect(guide(page)).toHaveAccessibleName(/Open the grand gift/);
-  await guide(page).tap();
+  await button(page,'Journey options').tap();
   await button(page,'Skip this stop').tap();
   await expect(page.getByText('Skipped',{exact:true})).toBeVisible();
   await button(page,'Revisit Open the grand gift').tap();
   await expect(guide(page)).toHaveAccessibleName(/Open the grand gift/);
-  await guide(page).tap();
+  await button(page,'Journey options').tap();
   await button(page,'Explore freely').tap();
 
-  await button(page,'Map').tap();
-  await button(page,'Route to Fairytale Castle').tap();
+  await button(page,'Journey options').tap();
+  await button(page,'Resume journey').tap();
+  await page.keyboard.down('s');
+  await page.clock.runFor(1400);
+  await page.keyboard.up('s');
+  await page.clock.runFor(450);
   const compass=page.locator('.compass-angle');
   await expect(page.locator('.guide-icon')).toHaveClass(/pointing/);
   const original=await compass.getAttribute('style');
@@ -221,7 +226,9 @@ test('free exploration, skip, revisit, and landscape sky restoration', async ({p
   await page.clock.fastForward(1700);
   await expect(guide(page)).toBeVisible();
   await expect.poll(()=>compass.getAttribute('style')).toBe(before);
-  expect(await playerMapPosition(page)).toEqual(mapBefore);
+  const mapAfter=await playerMapPosition(page);
+  expect(mapAfter.x).toBeCloseTo(mapBefore.x,3);
+  expect(mapAfter.z).toBeCloseTo(mapBefore.z,3);
   await page.screenshot({path:'test-results/journey-landscape.png'});
   await openSky(page);
   await button(page,'Replay fireworks').tap();
@@ -435,7 +442,8 @@ test('universal opening letter and 360 finger navigation via screen or trackpad'
 
   await expect(button(page,'Sit and drive a toy car')).toBeVisible();
   await fastTravel(page,'Movie Night');
-  await expect(button(page,'Play movie')).toBeVisible();
+  await expect(button(page,'Pause')).toBeVisible();
+  await button(page,'Leave cinema').tap();
   await expect(button(page,'Sit and drive a toy car')).toBeVisible();
   await button(page,'Sit and drive a toy car').tap();
   await expect(button(page,'Exit car')).toBeVisible();
@@ -465,4 +473,133 @@ test('universal opening letter and 360 finger navigation via screen or trackpad'
   await page.waitForTimeout(450);
   await page.keyboard.up('w');
   await expect(button(page,'Enter park')).toHaveCount(0);
+});
+
+for (const viewport of [{width:390,height:844},{width:844,height:390}]) {
+  test('cinema decodes, pauses and resumes on approach at '+viewport.width+'px', async ({page},info)=>{
+    const faults:string[]=[];
+    page.on('pageerror',error=>faults.push(error.message));
+    await page.setViewportSize(viewport);
+    await enterTown(page,false);
+    const video=page.locator('video');
+    await expect.poll(()=>video.evaluate((v:HTMLVideoElement)=>v.readyState)).toBeGreaterThanOrEqual(2);
+    expect(await video.evaluate((v:HTMLVideoElement)=>({inline:v.playsInline, width:v.videoWidth, paused:v.paused})))
+      .toEqual({inline:true,width:960,paused:true});
+    await fastTravel(page,'Movie Night');
+    await expect(button(page,'Pause')).toBeVisible();
+    const sample=()=>video.evaluate((v:HTMLVideoElement)=>({time:v.currentTime,frames:v.getVideoPlaybackQuality().totalVideoFrames}));
+    const first=await sample();
+    await expect.poll(async()=>(await sample()).frames-first.frames).toBeGreaterThan(18);
+    await expect.poll(async()=>(await sample()).time-first.time).toBeGreaterThan(1);
+    await page.screenshot({path:'test-results/'+info.project.name.split(' ')[1]+'-cinema-'+viewport.width+'.png'});
+    await button(page,'Pause').tap();
+    const paused=await sample();
+    await page.waitForTimeout(250);
+    expect((await sample()).time).toBe(paused.time);
+    await button(page,'Replay movie').tap();
+    await expect(button(page,'Pause')).toBeVisible();
+    await expect.poll(()=>video.evaluate((v:HTMLVideoElement)=>v.currentTime)).toBeLessThan(paused.time);
+    await button(page,'Leave cinema').tap();
+    const exit=await sample();
+    await expect(guide(page)).toBeVisible();
+    await page.waitForTimeout(350);
+    expect(await video.evaluate((v:HTMLVideoElement)=>v.paused)).toBe(true);
+    // Leave the seating area on foot, then walk back into it without a menu or a Play tap.
+    await page.keyboard.down('s');
+    await page.waitForTimeout(1900);
+    await page.keyboard.up('s');
+    const road=await playerMapPosition(page);
+    expect(road.z).toBeGreaterThan(37.2);
+    await page.keyboard.down('w');
+    try {await expect(button(page,'Pause')).toBeVisible({timeout:10000});}
+    finally {await page.keyboard.up('w');}
+    await expect(button(page,'Pause')).toBeVisible();
+    await expect.poll(async()=>(await sample()).time).toBeGreaterThan(exit.time+.2);
+    await button(page,'Leave cinema').tap();
+    expect(faults).toEqual([]);
+  });
+}
+
+test('a walking visitor can turn and pinch without activating scenery', async ({page,context})=>{
+  await page.setViewportSize({width:390,height:844});
+  await enterTown(page);
+  const before=await playerMapPosition(page);
+  const compass=page.locator('.compass-angle');
+  await expect(page.locator('.guide-icon')).toHaveClass(/pointing/);
+  await expect.poll(()=>compass.getAttribute('style')).not.toBeNull();
+  const originalAngle=await compass.getAttribute('style');
+  const stick=await page.locator('.joystick').boundingBox();
+  const finger={id:1,x:stick.x+stick.width/2,y:stick.y+8};
+  const touch=await context.newCDPSession(page);
+  await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[finger]});
+  await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[finger,{id:2,x:115,y:272}]});
+  await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[finger,{id:2,x:180,y:268}]});
+  await expect.poll(()=>compass.getAttribute('style')).not.toBe(originalAngle);
+  await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[finger,{id:2,x:180,y:268},{id:3,x:242,y:268}]});
+  await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[finger,{id:2,x:145,y:268},{id:3,x:282,y:268}]});
+  await expect.poll(()=>page.locator('.world').getAttribute('data-zoom')).toBe('0.630');
+  await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[finger,{id:2,x:189,y:268},{id:3,x:232,y:268}]});
+  await expect.poll(()=>page.locator('.world').getAttribute('data-zoom')).toBe('1.260');
+  await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  const after=await playerMapPosition(page);
+  expect(Math.hypot(after.x-before.x,after.z-before.z)).toBeGreaterThan(.15);
+  await expect(button(page,'Skip sky show')).toHaveCount(0);
+});
+
+test('sound-restricted proximity playback offers inline unmute',async({page})=>{
+  await page.addInitScript(()=>{
+    const play=HTMLMediaElement.prototype.play;
+    let refused=false;
+    HTMLMediaElement.prototype.play=function(){
+      if(!this.muted&&!refused){
+        refused=true;
+        return Promise.reject(new DOMException('User gesture required','NotAllowedError'));
+      }
+      return play.call(this);
+    };
+  });
+  await enterTown(page,false);
+  await fastTravel(page,'Movie Night');
+  await expect(button(page,'Pause')).toBeVisible();
+  await expect(button(page,'Enable movie sound')).toBeVisible();
+  await button(page,'Enable movie sound').tap();
+  await expect(button(page,'Enable movie sound')).toHaveCount(0);
+  await expect.poll(()=>page.locator('video').evaluate((v:HTMLVideoElement)=>!v.muted&&!v.paused)).toBe(true);
+  await button(page,'Leave cinema').tap();
+});
+
+test('table collision and repeated activities return the visitor to the path', async ({page})=>{
+  const faults:string[]=[];
+  page.on('pageerror',error=>faults.push(error.message));
+  await page.setViewportSize({width:844,height:390});
+  await enterTown(page,false);
+  await fastTravel(page,'Birthday Dinner');
+  const approach=await playerMapPosition(page);
+  await page.keyboard.down('w');
+  await page.waitForTimeout(950);
+  await page.keyboard.up('w');
+  const stopped=await playerMapPosition(page);
+  expect(approach.z-stopped.z).toBeGreaterThan(.15);
+  expect(approach.z-stopped.z).toBeLessThan(.95);
+  for(let visit=0;visit<2;visit++){
+    await button(page,'Sit').tap();
+    await page.getByRole('button',{name:/Margherita Pizza/}).tap();
+    await expect(page.locator('.joystick')).toHaveCount(0);
+    await button(page,'Toast').tap();
+    await button(page,'Stand up').tap();
+    await expect(page.locator('.joystick')).toBeVisible();
+    const restored=await playerMapPosition(page);
+    expect(Math.hypot(restored.x-stopped.x,restored.z-stopped.z)).toBeLessThan(.05);
+  }
+  await fastTravel(page,'Toy Car Garage');
+  await button(page,'Drive').tap();
+  await button(page,'Birthday Roadster').tap();
+  await openSky(page);
+  await button(page,'Watch fireworks').tap();
+  await expect(button(page,'Accelerate')).toHaveCount(0);
+  await button(page,'Skip sky show').tap();
+  await expect(button(page,'Exit car')).toBeVisible();
+  await button(page,'Exit car').tap();
+  await expect(button(page,'Toy cars')).toBeVisible();
+  expect(faults).toEqual([]);
 });

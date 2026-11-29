@@ -1,4 +1,5 @@
 'use client';
+import { paradeActs, paradeClock, paradeReaction } from '../game/parade';
 
 import dynamic from 'next/dynamic';
 import gsap from 'gsap';
@@ -7,9 +8,10 @@ import { actorsById, actorPositions, dinnerSeat, dinnerTable, parkGate, reaction
 import { audioVolume, chime, disableAudio, enableAudio } from '../game/audio';
 import { birthday, discoveries, places, rides } from '../game/config';
 import { burst, lastToast } from '../game/effects';
+import { dinnerMenu, eatingDuration } from '../game/meals';
 import { journeyStop, waypoint } from '../game/journey';
-import { film, filmDuration, filmTitle, pauseFilm, playFilm, replayFilm, seekFilm } from '../game/media';
-import { approaches, atDestination, distance, enterCar, exitCar, nearActor, placeById, roadRoute, routeIndicator, travelTo } from '../game/navigation';
+import { attachFilm, birthdayFilm, enableFilmSound, film, filmDuration, filmTitle, syncFilmSound, updateFilmProgress, pauseFilm, playFilm, replayFilm, seekFilm } from '../game/media';
+import { approaches, atDestination, distance, emptyCars, enterCar, exitCar, nearActor, placeById, roadRoute, routeIndicator, travelTo, travelToPoint } from '../game/navigation';
 import { pointing } from '../game/pointing';
 import { surpriseGifts,surpriseName,surprisePlaza } from '../game/surprise';
 import { cameraView, car, clearInput, input, liveView, tickShow, tickSurprise, useGame } from '../game/state';
@@ -29,6 +31,8 @@ const initialHud:HudSnapshot={
 
 export default function Home() {
   const [started,setStarted]=useState(false);
+  const [ready,setReady]=useState(false);
+  const sceneReady=useCallback(()=>{setReady(true);gsap.to(curtain.current,{opacity:0,duration:.65});},[]);
   const [fallback,setFallback]=useState(false);
   const [volume,setVolume]=useState(.55);
   const [seconds,setSeconds]=useState(0);
@@ -55,25 +59,48 @@ export default function Home() {
     if(next)useGame.setState({notice:'Next: '+next.label});
   },[]);
   const stand=useCallback(()=>{
-    clearInput();
-    useGame.setState({chairs:false});
+    useGame.getState().exitActivity('dinner');
     suggestNext();
   },[suggestNext]);
   const leaveRide=useCallback(()=>{
-    clearInput();
-    useGame.setState({ride:'',rideRunning:false,external:false});
-    suggestNext();
+    useGame.getState().exitActivity('ride');
+    if(car.parked&&distance(car,liveView)<14){
+      useGame.setState({notice:'Your car is parked nearby whenever you want to drive!'});
+    }else{
+      suggestNext();
+    }
   },[suggestNext]);
   const stopWatching=useCallback(()=>{
     pauseFilm();
-    useGame.setState({watching:false,panel:''});
+    useGame.getState().exitActivity('cinema');
     suggestNext();
   },[suggestNext]);
+  const watchParade=useCallback(()=>{
+    const game=useGame.getState();
+    if(game.paradeView)return;
+    if(!game.enterActivity('parade',{paradeView:true,joined:false,paradeAt:performance.now(),paradePaused:false,paradePausedAt:0,paradePauseDuration:0,paradeDone:false,paradeAct:0,paradeSession:game.paradeSession+1,panel:''}))return;
+    burst(liveView.x,1.4,liveView.z,'confetti');
+    chime('celebrate');
+  },[]);
+  const stopParade=useCallback(()=>{
+    useGame.getState().exitActivity('parade');
+    suggestNext();
+  },[suggestNext]);
+  const joinParade=useCallback(()=>{
+    const game=useGame.getState();
+    if(game.paradeView)game.exitActivity('parade');
+    travelToPoint(65,-6);
+    useGame.getState().setPhase('SUNSET',20);
+    useGame.setState({joined:true,paradeAt:performance.now(),guiding:false,destination:'',notice:'You’re in the parade! Walk or drive alongside the floats.'});
+    burst(62,1.5,-8,'confetti');
+    chime('celebrate');
+  },[]);
   const openCars=useCallback(()=>{
     const game=useGame.getState();
     if(game.watching)stopWatching();
+    if(game.paradeView)stopParade();
     menu(game.driving?'driving':'garage-quick');
-  },[menu,stopWatching]);
+  },[menu,stopWatching,stopParade]);
   const leaveCar=useCallback(()=>{
     if(!exitCar())useGame.setState({notice:'Park where there is room to step out.'});
     else suggestNext();
@@ -82,20 +109,13 @@ export default function Home() {
     const game=useGame.getState();
     if(!game.driving || game.show)return;
     useGame.setState({horn:performance.now(),hornX:liveView.x,hornZ:liveView.z,notice:'Beep beep!'});
+    burst(liveView.x,1.35,liveView.z,'confetti');
     if(!game.audioOn&&musicAllowed.current)void enableAudio(volume).then(ok=>{if(ok)chime('horn');});
     else chime('horn');
   },[volume]);
-  const cheer=useCallback(()=>{
-    const game=useGame.getState();
-    useGame.setState({joined:true,paradeAt:performance.now(),decorated:true,panel:''});
-    burst(liveView.x,1.4,liveView.z,'confetti');
-    chime('celebrate');
-    if(atDestination('parade',liveView))game.record('parade');
-  },[]);
-
   const activate=useCallback((id:string)=>{
     const game=useGame.getState();
-    if(game.show||game.surprise||game.giftView||game.ride)return;
+    if(game.show||game.surprise||game.giftView||game.ride||game.watching)return;
     if(id==='surprise-open'||id==='plaza'){
       if(!atDestination('plaza',liveView,game.near==='plaza'?.45:0)&&distance(surprisePlaza,liveView)>7.4){
         useGame.setState({destination:'plaza'});
@@ -108,9 +128,7 @@ export default function Home() {
     if(id.startsWith('gift-')){
       const gift=surpriseGifts.find(item=>item.id===id.slice(5));
       if(gift&&game.surpriseOpened&&(distance(surprisePlaza,liveView)<11||atDestination('plaza',liveView,.45))){
-        clearInput();
-        car.speed=0;
-        useGame.setState({giftShow:{kind:gift.id,started:performance.now()},giftView:true,panel:''});
+        if(!game.enterActivity('gift',{giftShow:{kind:gift.id,started:performance.now()},giftView:true}))return;
         chime(gift.id==='animals'?'penguin':'celebrate');
       }
       return;
@@ -138,14 +156,47 @@ export default function Home() {
       return;
     }
 
+    if(id.startsWith('empty-car:')){
+      if(!game.driving){
+        const ec=emptyCars.find(c=>'empty-car:'+c.id===id);
+        if(ec){
+          useGame.setState({pickedCars:game.pickedCars.includes(ec.id)?game.pickedCars:[...game.pickedCars,ec.id]});
+          enterCar(ec.vehicle,{x:ec.x,z:ec.z},ec.yaw,true);
+          burst(ec.x,1.2,ec.z,'confetti');
+          chime('ride');
+          useGame.setState({notice:'Hopped into '+ec.name+'! Use arrows or joystick, and tap Horn!'});
+        }
+      }
+      return;
+    }
     if(id==='parked-car'||id==='sit-and-drive'){
       if(!game.driving){
         if(car.parked&&distance(car,liveView)<4.2)enterCar();
         else enterCar(game.vehicle,{...liveView});
+        chime('ride');
       }
       return;
     }
-    if(id==='dinner-food'||id==='dinner-toast'){
+    if(id==='dinner-food'){
+      if(!game.chairs){
+        if(distance(dinnerTable,liveView)>3.8)return;
+        if(game.driving)exitCar(true);
+        if(!game.enterActivity('dinner',{chairs:true,panel:'dinner-menu'}))return;
+        game.record('dinner');
+      }else menu('dinner-menu');
+      return;
+    }
+    if(id.startsWith('meal-')||id==='eat-selected'){
+      if(!game.chairs)return;
+      const meal=dinnerMenu.find(item=>item.id===(id==='eat-selected'?game.dinnerDish:id.slice(5)));
+      if(!meal)return;
+      clearInput();
+      useGame.setState({dinnerDish:meal.id,dinnerEatingAt:performance.now(),panel:'',notice:'Enjoying '+meal.name});
+      burst(dinnerTable.x,1.5,dinnerTable.z,'heart');
+      chime('discover');
+      return;
+    }
+    if(id==='dinner-toast'){
       if(!game.chairs&&distance(dinnerTable,liveView)>3.8)return;
       if(id==='dinner-toast'){
         lastToast.at=performance.now();
@@ -181,9 +232,8 @@ export default function Home() {
     }
     if(id==='dinner'){
       if(game.chairs)return;
-      if(game.driving&&!exitCar()){useGame.setState({notice:'Park where there is room to step out.'});return;}
-      clearInput();
-      useGame.setState({chairs:true,dinnerToasted:false,panel:''});
+      if(game.driving)exitCar(true);
+      if(!game.enterActivity('dinner',{chairs:true,dinnerToasted:false,panel:'dinner-menu'}))return;
       game.record('dinner');
       return;
     }
@@ -196,27 +246,24 @@ export default function Home() {
     }
     if(id==='cinema'){
       if(game.watching)return;
-      clearInput();
-      car.speed=0;
-      film.watched=0;
-      useGame.setState({watching:true,chairs:false,panel:''});
-      playFilm();
+      if(game.enterActivity('cinema',{watching:true}))void playFilm();
       return;
     }
     if(rides.includes(id)){
-      if(game.driving&&!exitCar()){useGame.setState({notice:'Park where there is room to step out.'});return;}
-      clearInput();
-      useGame.setState({
+      const wasDriving=game.driving;
+      if(wasDriving)exitCar(true);
+      if(!game.enterActivity('ride',{
         ride:id,rideSession:game.rideSession+1,rideRunning:false,rideLaps:0,rideProgress:0,rideSpeed:0,rideSpin:0,
-        cabin:5,horse:0,spin:0,external:game.reduced,panel:'',chairs:false,
-      });
+        cabin:5,horse:0,spin:0,external:game.reduced,
+        notice:wasDriving?'Parked your car nearby — enjoy the ride!':'',
+      }))return;
       chime('ride');
       game.record('rides');
       return;
     }
-    if(id==='parade'){cheer();return;}
+    if(id==='parade'){watchParade();return;}
     menu(id);
-  },[cheer,menu]);
+  },[menu,watchParade]);
 
   useEffect(()=>{
     const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -257,11 +304,14 @@ export default function Home() {
       tickSurprise(now);
       tickShow(now);
       const activeState = useGame.getState();
+      if(activeState.dinnerEatingAt && now-activeState.dinnerEatingAt>=eatingDuration){
+        useGame.setState({dinnerEatingAt:0,notice:'Delicious! Choose another dish or enjoy the party.'});
+      }
       if(activeState.guiding&&!activeState.panel&&!activeState.show&&!activeState.surprise&&!activeState.giftView&&!activeState.watching&&!activeState.ride&&!activeState.driving){
         if(activeState.step==='fireworks'){
           pointing.kind='sky';
-          pointing.x=51;
-          pointing.y=17;
+          pointing.x=70;
+          pointing.y=15;
         }
       }
       setHand(previous=>{
@@ -271,6 +321,7 @@ export default function Home() {
       setSkyCaption(!!activeState.show&&!activeState.show.restore&&now>=activeState.show.reveal||
         !!activeState.surprise&&!activeState.surprise.restoring&&now-activeState.surprise.started>=6000);
       setSeconds(Math.max(0,Math.ceil((activeState.ends-now)/1000)));
+      if(activeState.paradeView)refreshFilm(n=>n+1);
       if(activeState.watching)refreshFilm(n=>n+1);
     };
     sample();
@@ -280,14 +331,16 @@ export default function Home() {
       if(event.key==='Escape'){
         if(game.show)game.skipShow();
         else if(game.surprise)game.skipSurprise();
-        else if(game.giftView)useGame.setState({giftView:false});
+        else if(game.giftView)game.exitActivity('gift');
+        else if(game.paradeView)stopParade();
         else if(game.panel)close();
         else if(game.watching)stopWatching();
         else if(game.ride)leaveRide();
         else if(game.chairs)stand();
+        else if(game.driving)exitCar();
         return;
       }
-      if(event.target instanceof HTMLInputElement||event.target instanceof HTMLSelectElement||game.show||game.surprise||game.giftView||game.panel||game.watching)return;
+      if(event.target instanceof HTMLInputElement||event.target instanceof HTMLSelectElement||game.show||game.surprise||game.giftView||game.paradeView||game.panel||game.watching)return;
       const key=event.key.toLowerCase();
       if(!keys.has(key))return;
       event.preventDefault();
@@ -307,7 +360,7 @@ export default function Home() {
       document.removeEventListener('visibilitychange',clearInput);
       clearInput();
     };
-  },[started,close,horn,leaveRide,stand,stopWatching]);
+  },[started,close,horn,leaveRide,stand,stopParade,stopWatching]);
 
   useEffect(()=>{
     const viewport=window.visualViewport;
@@ -332,6 +385,25 @@ export default function Home() {
     const timer=window.setTimeout(()=>useGame.setState({notice:''}),2750);
     return()=>window.clearTimeout(timer);
   },[state.notice]);
+
+  useEffect(()=>{
+    let resumeWhenVisible=false;
+    const visibility=()=>{
+      if(document.hidden){
+        resumeWhenVisible=useGame.getState().watching && !!film.element && !film.element.paused;
+        pauseFilm();
+      } else if(resumeWhenVisible && useGame.getState().watching){
+        resumeWhenVisible=false;
+        void playFilm();
+      }
+    };
+    const unsubscribe=useGame.subscribe((current,previous)=>{
+      if(previous.watching&&!current.watching){resumeWhenVisible=false;pauseFilm();}
+      if(current.audioOn!==previous.audioOn)syncFilmSound();
+    });
+    document.addEventListener('visibilitychange',visibility);
+    return ()=>{unsubscribe();document.removeEventListener('visibilitychange',visibility);pauseFilm();disableAudio();};
+  },[]);
 
   const toggleAudio=()=>{
     musicAllowed.current=!state.audioOn;
@@ -363,11 +435,11 @@ export default function Home() {
       const yaw=ahead?Math.atan2(entry.x-ahead.x,entry.z-ahead.z):0;
       travelTo(placeById.get('candy')!,yaw);
       setHud(initialHud);
+      setReady(false);
       setStarted(true);
     };
     begin();
-    const duration=useGame.getState().reduced?0:.4;
-    enter.current=gsap.timeline().fromTo(curtain.current,{opacity:1},{opacity:0,duration,delay:.05});
+    gsap.set(curtain.current,{opacity:1});
   };
 
   const full=()=>{
@@ -379,7 +451,8 @@ export default function Home() {
     stopWatching();
     close();
     clearInput();
-    useGame.setState({joined:false,paradeAt:0,show:null,notice:''});
+    useGame.getState().travel({x:0,z:17,yaw:0,pitch:-.06});
+    useGame.setState({joined:false,paradeAt:0,notice:''});
     setStarted(false);
   };
   const resetCar=()=>{
@@ -397,35 +470,76 @@ export default function Home() {
     distance(place,hud.position)<distance(best,hud.position)?place:best);
   const atEntrance=!state.ride&&Math.abs(hud.position.x)<4.6&&hud.position.z>10.5&&hud.position.z<21;
   const location=atEntrance?'Wonderland entrance':nearby?shortLocations[nearby.id]??nearby.name:'Wonderland';
-  const movieTime=film.element?.currentTime??film.time;
+  const movieTime=film.element?.currentTime??0;
   const movieLength=film.element?film.element.duration:filmDuration;
   const movieProgress=Number.isFinite(movieLength)&&movieLength>0?Math.min(1,movieTime/movieLength):0;
 
   return <>
+    <video className="cinema-source" ref={attachFilm} src={birthdayFilm.url} preload="auto" playsInline crossOrigin="anonymous" aria-hidden="true" tabIndex={-1}
+      onPlaying={()=>{ film.playing=true; film.message=''; refreshFilm(n=>n+1); }}
+      onPause={()=>{ film.playing=false; refreshFilm(n=>n+1); }}
+      onEnded={()=>{ film.playing=false; refreshFilm(n=>n+1); }}
+      onTimeUpdate={event=>updateFilmProgress(event.currentTarget)}
+      onError={()=>{ film.playing=false; film.message='The film could not load. Tap Play to retry.'; refreshFilm(n=>n+1); }}
+    />
     <a href="#main" className="skip">Skip to main content</a>
-    {!started?<Invite open={open} fallback={fallback} onUnfold={invitationOpened} audioOn={state.audioOn} onAudio={toggleAudio}/>:<main id="main" ref={app} className="game">
+    {!started?<Invite open={open} fallback={fallback} onUnfold={invitationOpened} audioOn={state.audioOn} onAudio={toggleAudio}/>:<main id="main" ref={app} className="game" data-ready={ready}>
       <div className="world" inert={!!state.panel} {...gestures}>
-        <WorldView activate={activate}/>
+        <WorldView activate={activate} onReady={sceneReady}/>
       </div>
       {hand.kind&&!state.show&&!state.surprise&&!state.giftView&&!state.panel&&<button
-        type="button" className="world-hand" style={{left:hand.x+'%',top:hand.y+'%'}} data-reduced={state.reduced}
+        type="button" className="world-hand" style={{left:hand.x+'%',top:hand.y+'%'}} data-reduced={state.reduced} data-kind={hand.kind}
         aria-label={hand.kind==='gift'?'Tap to Open!':'Now Tap the Sky!'}
         onClick={()=>activate(hand.kind==='gift'?'surprise-open':'fireworks')}>
         <TapCue/><span>{hand.kind==='gift'?'Tap to Open!':'Now Tap the Sky!'}</span>
       </button>}
-      <TownHud state={state} location={location} compass={hud.compass} activate={activate} audio={toggleAudio} menu={menu} openCars={openCars} leaveCar={leaveCar} horn={horn} stand={stand} leaveRide={leaveRide}/>
-      {(state.show||state.surprise)&&skyCaption&&<p className="sr-only" role="status">Happy Birthday, {birthday.name}!</p>}
+      <TownHud state={state} location={location} compass={hud.compass} activate={activate} audio={toggleAudio} menu={menu} openCars={openCars} leaveCar={leaveCar} horn={horn} stand={stand} leaveRide={leaveRide} watchParade={watchParade}/>
+      {state.show&&skyCaption&&<p className="sr-only" role="status">Happy Birthday, {birthday.name}!</p>}
+      {state.surprise&&skyCaption&&<p className="sr-only" role="status">Welcome to {birthday.name}’s Birthday Party! Here is your surprise!</p>}
       <div className="sky-veil" aria-hidden="true" data-phase={state.show?.restore?'out':state.show?'in':'idle'}/>
       {state.show&&!state.show.restore&&<button className="skip-cinematic" aria-label="Skip sky show" onClick={state.skipShow}><Icon name="skip"/>Skip</button>}
+      {state.paradeView&&<section className="parade-hud" aria-label="Grand Birthday Parade">
+        <div className="parade-title" role="status">{state.paradeDone?'Happy Birthday, Bhavna!':paradeClock.time<4?'The magic begins in '+Math.max(1,Math.ceil(4-paradeClock.time)):paradeActs[state.paradeAct]}
+          {state.paradeDone&&<><p>May your world always be filled with magic.</p><p>Your magical adventure continues!</p></>}
+        </div>
+        <div className="parade-controls">
+          <IconButton name={state.paradePaused?'play':'pause'} label={state.paradePaused?'Resume parade':'Pause parade'} onClick={()=>{
+            const now=performance.now();
+            useGame.setState(state.paradePaused
+              ? {paradePaused:false,paradePauseDuration:state.paradePauseDuration+now-state.paradePausedAt}
+              : {paradePaused:true,paradePausedAt:now});
+          }}/>
+          <IconButton name="replay" label="Replay parade" onClick={()=>{paradeClock.time=0;useGame.setState({paradeSession:state.paradeSession+1,paradeAt:performance.now(),paradePausedAt:0,paradePauseDuration:0,paradeDone:false,paradePaused:false,paradeAct:0});}}/>
+          <IconButton name="parade" label="Cheer parade" onClick={()=>paradeReaction()}/>
+          <IconButton name="heart" label="Release parade balloons" onClick={()=>paradeReaction('balloons')}/>
+          <IconButton name="spark" label="Parade magic" onClick={()=>paradeReaction('magic')}/>
+          <IconButton name="skip" label="Skip parade" onClick={()=>{paradeClock.time=72;useGame.setState({paradeDone:true});state.record('parade','skipped');}}/>
+          <IconButton name="exit" label="Stop watching parade" onClick={stopParade}/>
+        </div>
+        <button className="parade-join primary" onClick={joinParade}>Join &amp; Walk <Icon name="parade"/></button>
+        {state.paradeDone&&<button className="parade-continue primary" onClick={()=>{
+          stopParade();
+          travelTo(placeById.get('animals')!);
+          useGame.setState({guiding:false,destination:'',notice:'Your magical adventure continues!'});
+          reactions.set('penguin-0',performance.now()+4500);
+          reactions.set('animal-0',performance.now()+4500);
+        }}>Meet the animal friends <Icon name="heart"/></button>}
+      </section>}
+      {state.joined&&!state.paradeView&&(!state.activity||state.driving)&&<div className="walking-parade-actions">
+        <IconButton name="parade" label="Cheer while walking" onClick={()=>{burst(liveView.x,2,liveView.z,'confetti');chime('celebrate');}}/>
+        <button onClick={()=>useGame.setState({joined:false,notice:'Explore the amusement park at your own pace.'})}>Leave parade</button>
+      </div>}
+      {state.giftView&&<button className="skip-cinematic" aria-label="Leave gift" onClick={()=>state.exitActivity('gift')}><Icon name="exit"/>Exit</button>}
       {state.surprise&&!state.surprise.restoring&&<button className="skip-cinematic" aria-label={'Skip '+surpriseName} onClick={state.skipSurprise}><Icon name="skip"/>Skip</button>}
       {state.watching&&!state.show&&!state.surprise&&<section className="movie-hud" aria-label="Outdoor cinema" data-reduced={state.reduced} inert={!!state.panel}>
         <div className="movie-tools">
-          <div className="movie-label"><span>{filmTitle()}</span>
+          <div className="movie-label"><span>{film.message || filmTitle()}</span>
             <progress className="sr-only" aria-label="Film progress" value={movieProgress} max={1}/>
             <input type="range" aria-label="Seek movie" min={0} max={Number.isFinite(movieLength)?movieLength:filmDuration}
               step=".05" value={movieTime} onChange={event=>syncFilm(()=>seekFilm(+event.target.value))}/></div>
           <div className="movie-buttons">
             <IconButton name={film.playing?'pause':'play'} label={film.playing?'Pause':'Play'} onClick={()=>syncFilm(film.playing?pauseFilm:playFilm)}/>
+            {film.autoplayMuted&&state.audioOn&&<IconButton name="mute" label="Enable movie sound" onClick={()=>syncFilm(enableFilmSound)}/>}
             <IconButton name="replay" label="Replay movie" onClick={()=>syncFilm(replayFilm)}/>
             <IconButton name="gear" label="Movie settings" onClick={()=>menu('movie-options')}/>
             <IconButton name="close" label="Leave cinema" onClick={stopWatching} cue={film.watched>=5}/>
@@ -433,9 +547,9 @@ export default function Home() {
           </div>
         </div>
       </section>}
-      <TownSheets state={state} position={hud.position} seconds={seconds} volume={volume} close={close} menu={menu}
+      <TownSheets state={state} position={state.panel==='map'?{x:liveView.x,z:liveView.z}:hud.position} seconds={seconds} volume={volume} close={close} menu={menu}
         onVolume={value=>{setVolume(value);audioVolume(value);}} pickCar={index=>enterCar(index,state.panel==='garage-quick'?{...liveView}:undefined)} full={full} returnToInvitation={returnToInvitation}
-        activate={activate} resetCar={resetCar} cheer={cheer} cakeCut={cakeCut} syncFilm={syncFilm}/>
+        activate={activate} resetCar={resetCar} joinParade={joinParade} watchParade={watchParade} cakeCut={cakeCut} syncFilm={syncFilm}/>
     </main>}
     <div ref={curtain} className="curtain" aria-hidden="true"><span>✦</span></div>
   </>;

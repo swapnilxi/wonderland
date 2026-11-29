@@ -13,7 +13,10 @@ const paths:Record<string,ReactNode>={
   arrow:<path d="M4 12h15m-6-6 6 6-6 6"/>,
   up:<path d="M12 20V4m-6 6 6-6 6 6"/>,
   down:<path d="M12 4v16m-6-6 6 6 6-6"/>,
+  left:<path d="M20 12H4m6-6-6 6 6 6"/>,
+  right:<path d="M4 12h16m-6-6 6 6-6 6"/>,
   compass:<><circle cx="12" cy="12" r="8.5"/><path d="m15.7 8.3-2.4 5-5 2.4 2.4-5 5-2.4Z"/></>,
+  thumb:<path d="m8 6 4-4 4 4M8 18l4 4 4-4M6 8l-4 4 4 4m12-8 4 4-4 4"/>,
   pin:<><path d="M19 10c0 5-7 10-7 10S5 15 5 10a7 7 0 0 1 14 0Z"/><circle cx="12" cy="10" r="2.2"/></>,
   star:<path d="m12 2 2.4 7.5H22l-6 4.3 2.3 7.2-6.3-4.5L5.7 21 8 13.8 2 9.5h7.6Z"/>,
   close:<path d="m5 5 14 14M19 5 5 19"/>,
@@ -38,6 +41,7 @@ const paths:Record<string,ReactNode>={
   horn:<><path d="M4 10h3l8-4v12l-8-4H4v-4Zm5 5 1 4m8-10a4 4 0 0 1 0 6m2-8a7 7 0 0 1 0 10"/></>,
   exit:<path d="M10 5H5v14h5m-1-7h11m-4-4 4 4-4 4"/>,
   camera:<><path d="M3 7h5l1-2h6l1 2h5v12H3Z"/><circle cx="12" cy="13" r="3"/></>,
+  look:<><circle cx="12" cy="12" r="2"/><path d="M12 3v5m0 8v5M3 12h5m8 0h5M9.5 5.5 12 3l2.5 2.5M9.5 18.5 12 21l2.5-2.5M5.5 9.5 3 12l2.5 2.5M18.5 9.5 21 12l-2.5 2.5"/></>,
   moon:<path d="M20.8 14A8 8 0 0 1 10 3.2 9 9 0 1 0 20.8 14Z"/>,
   sun:<><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></>,
   fullscreen:<path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/>,
@@ -88,7 +92,7 @@ export function Joystick({driving,oneThumb,cue=false}:{driving:boolean;oneThumb:
       event.currentTarget.setPointerCapture(event.pointerId);
       move(event);
     }} onPointerMove={move} onPointerUp={release} onPointerCancel={release} onLostPointerCapture={release}>
-    <span style={{transform:'translate('+point[0]+'px,'+point[1]+'px)'}}><Icon name={driving?'compass':'up'}/></span>{cue&&<TapCue/>}
+    <span style={{transform:'translate('+point[0]+'px,'+point[1]+'px)'}}><Icon name={driving?'compass':'thumb'}/></span>{cue&&<TapCue/>}
   </div>;
 }
 
@@ -103,8 +107,8 @@ export function LookPad() {
     const dy = event.clientY - p.y;
     p.x = event.clientX;
     p.y = event.clientY;
-    input.dx += dx * 1.85;
-    input.dy += dy * 1.65;
+    input.dx += dx * 1.12;
+    input.dy += dy * 1.12;
     const r = event.currentTarget.getBoundingClientRect();
     const ox = Math.max(-r.width*.26, Math.min(r.width*.26, event.clientX - r.left - r.width/2));
     const oy = Math.max(-r.height*.26, Math.min(r.height*.26, event.clientY - r.top - r.height/2));
@@ -123,8 +127,8 @@ export function LookPad() {
       setActive(true);
       event.currentTarget.setPointerCapture(event.pointerId);
     }} onPointerMove={move} onPointerUp={release} onPointerCancel={release} onLostPointerCapture={release}>
-    <span className="look-pad-ring" aria-hidden="true">360°</span>
-    <span className="look-pad-thumb" style={{transform:'translate('+point[0]+'px,'+point[1]+'px)'}}><Icon name="camera"/></span>
+    <span className="look-pad-ring" aria-hidden="true">LOOK</span>
+    <span className="look-pad-thumb" style={{transform:'translate('+point[0]+'px,'+point[1]+'px)'}}><Icon name="look"/></span>
   </div>;
 }
 
@@ -143,6 +147,24 @@ export function Pedal({reverse=false,cue=false}:{reverse?:boolean;cue?:boolean})
       setPressed(true);
     }} onPointerUp={release} onPointerCancel={release} onLostPointerCapture={release}>
     <Icon name={reverse?'down':'up'}/><span>{reverse?'Brake':'Go'}</span>{cue&&!pressed&&<TapCue/>}
+  </button>;
+}
+
+export function SteerArrow({direction}:{direction:'left'|'right'}) {
+  const control=direction==='left'?'steerLeft':'steerRight';
+  const [pressed,setPressed]=useState(false);
+  const release=()=>{
+    input[control]=false;
+    setPressed(false);
+  };
+  useEffect(()=>()=>{input[control]=false;},[control]);
+  return <button type="button" className={'pedal steer '+direction} aria-label={direction==='left'?'Steer left':'Steer right'} data-pressed={pressed}
+    onPointerDown={e=>{
+      e.currentTarget.setPointerCapture(e.pointerId);
+      input[control]=true;
+      setPressed(true);
+    }} onPointerUp={release} onPointerCancel={release} onLostPointerCapture={release}>
+    <Icon name={direction}/>
   </button>;
 }
 

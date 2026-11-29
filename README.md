@@ -26,7 +26,7 @@ The illustrated ticket also works on devices without WebGL 2.
 
 ## Configuration and assets
 
-Edit `src/game/config.ts` for the event, places, discoveries, cars, timing and graphics. The route order and stop labels are in `src/game/journey.ts`. Add licensed MP4s in `public/videos/` and list them in `birthday.movies`. The included short is an original 30-second canvas animation streamed to the cinema screen. Optional videos use an HTML video element and Three.js VideoTexture.
+Edit `src/game/config.ts` for the event, places, discoveries, cars, timing and graphics. The route order and stop labels are in `src/game/journey.ts`. Add licensed MP4s in `public/videos/` and list them in `birthday.movies`. The included short is an original 30-second H.264 MP4 with AAC audio, preloaded in an inline HTML video element and displayed using Three.js VideoTexture. It starts on approach and pauses on exit.
 
 The invitation illustration was generated for the project. The 3D models, animation and Web Audio soundtrack are original procedural work.
 

@@ -1,9 +1,9 @@
 import { contextualAction, secondaryAction } from '../../game/actions';
 import { journeyStop, journeyStops, journeyTotal } from '../../game/journey';
-import { placeById, type Point } from '../../game/navigation';
+import { placeById, travelTo, visitJourney, type Point } from '../../game/navigation';
 import type { Game } from '../../game/state';
 import { RidePanel } from './ride-panel';
-import { Icon, IconButton, Joystick, LookPad, Pedal, TapCue } from './game-ui';
+import { Icon, IconButton, Joystick, LookPad, Pedal, SteerArrow, TapCue } from './game-ui';
 
 export type Compass = { active: boolean; place: string; angle: number; remaining: number };
 export type HudSnapshot = { position: Point; heading: number; compass: Compass };
@@ -11,11 +11,11 @@ export type HudSnapshot = { position: Point; heading: number; compass: Compass }
 type Props = {
   state: Game; location: string; compass: Compass;
   activate: (id:string)=>void; audio: ()=>void; menu: (id:string)=>void;
-  openCars: ()=>void; leaveCar: ()=>void; horn: ()=>void; stand: ()=>void; leaveRide: ()=>void;
+  openCars: ()=>void; leaveCar: ()=>void; horn: ()=>void; stand: ()=>void; leaveRide: ()=>void; watchParade: ()=>void;
 };
 
-export function TownHud({state,location,compass,activate,audio,menu,openCars,leaveCar,horn,stand,leaveRide}:Props) {
-  if(state.show||state.surprise||state.giftView||state.watching)return null;
+export function TownHud({state,location,compass,activate,audio,menu,openCars,leaveCar,horn,stand,leaveRide,watchParade}:Props) {
+  if(state.show||state.surprise||state.giftView||state.watching||state.paradeView)return null;
   const stop=journeyStop(state.step);
   const progress=Object.keys(state.progress).length;
   const showStep=state.guiding&&!!stop;
@@ -27,7 +27,7 @@ export function TownHud({state,location,compass,activate,audio,menu,openCars,lea
   const cueMovement=!state.chairs&&((!state.driving&&!state.walked)||(state.driving&&state.oneThumbDrive&&!state.drove));
   const cueGuide=false;
 
-  return <div className="town-hud" inert={modal} data-control-side={state.controlSide} data-reduced={state.reduced}>
+  return <div className="town-hud" data-activity={state.activity?.kind} inert={modal} data-control-side={state.controlSide} data-reduced={state.reduced}>
     <header className="hud-top">
       <div className="location" title={location}><Icon name="pin"/><span><small>Wonderland</small>{location}</span></div>
       <nav className="top-tools" aria-label="Town controls">
@@ -37,11 +37,18 @@ export function TownHud({state,location,compass,activate,audio,menu,openCars,lea
       </nav>
     </header>
     <div className="hud-tools">
+      {!state.driving&&!state.ride&&!modal&&state.near!=='parade'&&<button type="button" className="parade-watch-btn" aria-label="Start Parade" onClick={watchParade}>
+        <Icon name="parade"/><span>Start Parade</span>
+      </button>}
       {!state.driving&&!modal&&<button className="drive-shortcut" aria-label="Toy cars" onClick={openCars}>
         <Icon name="car"/><span>Drive</span>
       </button>}
       <div className="guide-corner" data-driving={state.driving||undefined}>
-      <button type="button" className="guide-chip" aria-label={showStep?'Journey guide: '+label+', stop '+ordinal+' of '+journeyTotal:state.destination?'Journey guide: '+label:'Journey guide'} onClick={()=>menu('journey')}>
+      <button type="button" className="guide-chip" aria-label={showStep?'Journey guide: '+label+', stop '+ordinal+' of '+journeyTotal:state.destination?'Journey guide: '+label:'Journey guide'} onClick={()=>{
+        if(state.destination){const place=placeById.get(state.destination);if(place)travelTo(place);}
+        else if(showStep)visitJourney(stop.id);
+        else menu('journey');
+      }}>
         <span className={'guide-icon'+(compass.active?' pointing':'')+(cueGuide?' guide-animate':'')} aria-hidden="true">
           <span className="compass-angle" style={compass.active?{transform:'rotate('+compass.angle+'rad)'}:undefined}><Icon name={compass.active?'up':showStep?stop.icon:'compass'}/></span>
         </span>
@@ -50,6 +57,7 @@ export function TownHud({state,location,compass,activate,audio,menu,openCars,lea
           <span className="guide-progress" aria-hidden="true"><span>{progress}/{journeyTotal}</span>{compass.active&&<span>{compass.remaining} m</span>}</span>
         </span>
       </button>
+      <IconButton name="compass" label="Journey options" onClick={()=>menu('journey')}/>
       {state.guiding&&stop&&<IconButton className="guide-skip" name="skip" label="Skip activity" onClick={state.skipStop}/>}
       </div>
     </div>
@@ -61,14 +69,17 @@ export function TownHud({state,location,compass,activate,audio,menu,openCars,lea
           {altAction&&<button type="button" className="context context-alt" aria-label={altAction.name??altAction.label} onClick={()=>activate(altAction.id)}><Icon name={altAction.icon}/>{altAction.label}</button>}
           {action&&<button type="button" className="context" aria-label={action.name??action.label} onClick={()=>activate(action.id)}><Icon name={action.icon}/>{action.label}</button>}
         </div>
-        {state.driving&&!state.oneThumbDrive&&<div className="drive-pedals">
-          <Pedal reverse/><Pedal cue={!state.drove}/>
+        {state.driving&&!state.oneThumbDrive&&<div className="drive-pedals" aria-label="Driving arrow keys">
+          <Pedal cue={!state.drove}/><SteerArrow direction="left"/><Pedal reverse/><SteerArrow direction="right"/>
         </div>}
         {state.driving&&<div className="control-tools">
           <IconButton name="horn" className="horn-btn" label="Horn" onClick={horn}/>
           <IconButton name="gear" label="Driving options" onClick={openCars}/><IconButton name="exit" label="Exit car" onClick={leaveCar}/>
         </div>}
-        {state.chairs&&<div className="control-tools"><IconButton name="exit" label="Stand up" onClick={stand} cue={state.dinnerToasted}/></div>}
+        {state.chairs&&<div className="control-tools">
+          <button className="context" onClick={()=>menu('dinner-menu')}>Food menu</button>
+          {state.dinnerDish&&<button className="context" disabled={!!state.dinnerEatingAt} onClick={()=>activate('eat-selected')}>{state.dinnerEatingAt?'Eating…':'Eat again'}</button>}
+          <IconButton name="exit" label="Stand up" onClick={stand} cue={state.dinnerToasted}/></div>}
         <LookPad/>
       </div>
     </div>}

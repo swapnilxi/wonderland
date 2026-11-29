@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { birthday, discoveries, places, vehicles } from '../../game/config';
+import { dinnerMenu } from '../../game/meals';
 import { journeyStop, journeyStops, journeyTotal, waypoint } from '../../game/journey';
-import { distance, travelTo, type Point } from '../../game/navigation';
+import { distance, travelTo, visitJourney, type Point } from '../../game/navigation';
 import { surpriseGifts,surpriseName } from '../../game/surprise';
-import { film, filmChapters,playFilm,seekFilm,selectFilm } from '../../game/media';
+import { birthdayFilm, syncFilmSound, film, filmChapters,playFilm,seekFilm,selectFilm } from '../../game/media';
 import { car, clearInput, liveView, useGame, type Game } from '../../game/state';
 import { Icon, Sheet, TownMap } from './game-ui';
 
@@ -11,10 +12,10 @@ type Props = {
   state:Game; position:Point; seconds:number; volume:number;
   close:()=>void; menu:(name:string)=>void; onVolume:(value:number)=>void;
   pickCar:(index:number)=>void; full:()=>void; returnToInvitation:()=>void; activate:(id:string)=>void;
-  resetCar:()=>void; cheer:()=>void; cakeCut:()=>void; syncFilm:(fn:()=>void)=>void;
+  resetCar:()=>void; joinParade:()=>void; watchParade:()=>void; cakeCut:()=>void; syncFilm:(fn:()=>void)=>void;
 };
 
-export function TownSheets({state,position,seconds,volume,close,menu,onVolume,pickCar,full,returnToInvitation,activate,resetCar,cheer,cakeCut,syncFilm}:Props) {
+export function TownSheets({state,position,seconds,volume,close,menu,onVolume,pickCar,full,returnToInvitation,activate,resetCar,joinParade,watchParade,cakeCut,syncFilm}:Props) {
   const panel=state.panel;
   if(!panel||state.show||state.surprise)return null;
   const stop=journeyStop(state.step);
@@ -32,14 +33,14 @@ export function TownSheets({state,position,seconds,volume,close,menu,onVolume,pi
       </div>
       <div className="journey-meter" aria-hidden="true">{Array.from({length:journeyTotal},(_,index)=><span key={index} data-filled={index<count}/>)}</div>
       <div className="sheet-actions">
-        {state.guiding&&stop?<button className="primary" onClick={()=>stop.id==='fireworks'?state.startShow():state.guideTo(stop.id)}>{stop.id==='fireworks'?'Look up':'Follow the trail'} <Icon name={stop.id==='fireworks'?'spark':'arrow'}/></button>:stop&&<button className="primary" onClick={()=>state.guideTo()}>Resume journey <Icon name="arrow"/></button>}
+        {state.guiding&&stop?<button className="primary" onClick={()=>visitJourney(stop.id)}>{stop.id==='fireworks'?'Look up':'Teleport nearby'} <Icon name={stop.id==='fireworks'?'spark':'arrow'}/></button>:stop&&<button className="primary" onClick={()=>visitJourney()}>Resume journey <Icon name="arrow"/></button>}
         {state.guiding&&<><button onClick={state.skipStop}>Skip this stop</button><button onClick={state.pauseGuide}>Explore freely</button></>}
       </div>
       <ol className="journey-list">
         {journeyStops.map(item=>{
           const status=state.progress[item.id];
           return <li key={item.id}>
-            <button type="button" aria-current={item.id===state.step&&state.guiding?'step':undefined} aria-label={(status?'Revisit ':'Guide me to ')+item.label} onClick={()=>state.guideTo(item.id)}>
+            <button type="button" aria-current={item.id===state.step&&state.guiding?'step':undefined} aria-label={(status?'Revisit ':'Guide me to ')+item.label} onClick={()=>visitJourney(item.id)}>
               <span className="stop-symbol"><Icon name={item.icon}/></span>
               <span>{item.label}</span>
               <span className="stop-status">{status==='done'?<Icon name="check"/>:status==='skipped'?'Skipped':<Icon name="arrow"/>}{status==='done'&&<span className="sr-only">Visited</span>}</span>
@@ -76,11 +77,11 @@ export function TownSheets({state,position,seconds,volume,close,menu,onVolume,pi
     return sheet('Wonderland',<div className="menu-list">{commands.map(([id,text,icon])=><button key={id} onClick={()=>{
       if(id==='garage-link'){
         if(state.near==='garage')menu('garage');
-        else {useGame.setState({destination:'garage'});close();}
+        else {travelTo(places.find(place=>place.id==='garage')!);close();}
       }else if(id.startsWith('route-')){
         const destination=id.slice(6);
         if(destination==='plaza'&&state.near==='plaza'&&state.surpriseOpened)menu('surprise-gifts');
-        else {useGame.setState({destination});close();}
+        else {const place=places.find(place=>place.id===destination);if(place)travelTo(place);close();}
       }else if(id==='parked'){close();activate('parked-car');}
       else menu(id);
     }}><Icon name={icon}/><span>{text}</span><Icon name="arrow"/></button>)}</div>);
@@ -167,12 +168,12 @@ export function TownSheets({state,position,seconds,volume,close,menu,onVolume,pi
   if(panel==='movie-options'){
     return sheet('Movie settings',<div className="settings">
       {birthday.movies.length>0&&<label>Film <select value={film.index} onChange={event=>syncFilm(()=>selectFilm(+event.target.value))}>
-        <option value={0}>{birthday.name}’s Magical Birthday Adventure</option>{birthday.movies.map((movie,i)=><option key={movie.url} value={i+1}>{movie.title}</option>)}
+        <option value={0}>{birthdayFilm.title}</option>{birthday.movies.map((movie,i)=><option key={movie.url} value={i+1}>{movie.title}</option>)}
       </select></label>}
-      {!film.element&&<div className="movie-chapters" aria-label="Movie scenes">
+      {!film.index&&<div className="movie-chapters" aria-label="Movie scenes">
         {filmChapters.map((chapter,index)=><button key={chapter} onClick={()=>{syncFilm(()=>{seekFilm(index*5+.66);playFilm();});close();}}>{chapter}</button>)}
       </div>}
-      <label>Mute film<input type="checkbox" checked={film.muted} onChange={event=>syncFilm(()=>{film.muted=event.target.checked;if(film.element)film.element.muted=film.muted;})}/></label>
+      <label>Mute film<input type="checkbox" checked={film.muted} onChange={event=>syncFilm(()=>{film.muted=event.target.checked;film.autoplayMuted=false;syncFilmSound();})}/></label>
       <label>Film volume<input type="range" min="0" max="1" step=".05" value={film.volume} onChange={event=>syncFilm(()=>{film.volume=+event.target.value;if(film.element)film.element.volume=film.volume;})}/></label>
       <label>Loop<input type="checkbox" checked={film.loop} onChange={event=>syncFilm(()=>{film.loop=event.target.checked;if(film.element)film.element.loop=film.loop;})}/></label>
       <button onClick={full}>Toggle fullscreen</button>
@@ -185,13 +186,24 @@ export function TownSheets({state,position,seconds,volume,close,menu,onVolume,pi
       <button onClick={cakeCut}>Cut the cake</button>
     </div>);
   }
+  if(panel==='dinner-menu'){
+    return sheet('Birthday Dinner Menu',<>
+      <p>Choose a dish and enjoy it at your party table.</p>
+      <div className="dinner-menu">{dinnerMenu.map(meal=><button key={meal.id} onClick={()=>activate('meal-'+meal.id)}>
+        <span className="meal-icon" aria-hidden="true">{meal.icon}</span>
+        <span><strong>{meal.name}</strong><small>{meal.detail}</small></span>
+        {state.dinnerDish===meal.id&&<Icon name="check"/>}
+      </button>)}</div>
+    </>);
+  }
   if(panel==='dinner'){
-    return sheet('Dinner table',<div className="sheet-actions"><button onClick={()=>{close();activate('dinner-toast');}}>Raise a toast</button></div>);
+    return sheet('Dinner table',<div className="sheet-actions"><button onClick={()=>menu('dinner-menu')}>Choose food</button><button onClick={()=>{close();activate('dinner-toast');}}>Raise a toast</button></div>);
   }
   if(panel==='parade'){
     return sheet('Birthday parade',<div className="sheet-actions">
-      <button className="primary" onClick={()=>{useGame.setState({destination:'parade'});close();}}>Follow the parade trail <Icon name="arrow"/></button>
-      <button onClick={cheer}>Join the parade</button>
+      <button className="primary" onClick={watchParade}><Icon name="parade"/>Watch parade</button>
+      <button onClick={()=>{travelTo(places.find(place=>place.id==='parade')!);close();}}>Go to parade ground <Icon name="arrow"/></button>
+      <button onClick={joinParade}>Join the parade</button>
     </div>);
   }
   if(panel==='castle')return sheet('Fairytale Castle',<p>Walk through the central arch to find the royal ballroom, throne and birthday treasure.</p>);
@@ -218,7 +230,7 @@ function MapStops({state,position,target,close}:{state:Game;position:Point;targe
     {state.destination&&<button type="button" className="clear-route" onClick={()=>useGame.setState({destination:''})}>Clear waypoint</button>}
     {matches.length===0&&<p role="status">No matching stops.</p>}
     <ul className="map-list">{matches.map(place=><li key={place.id}>
-      <button type="button" onClick={()=>{useGame.setState({destination:place.id});close();}} aria-label={'Route to '+place.name}><span aria-hidden="true">{place.icon}</span>{place.name}</button>
+      <button type="button" onClick={()=>{travelTo(place);close();}} aria-label={'Route to '+place.name}><span aria-hidden="true">{place.icon}</span>{place.name}</button>
       <button type="button" aria-label={'Fast travel to '+place.name} onClick={()=>{travelTo(place);close();}}>Go</button>
     </li>)}</ul>
   </>;

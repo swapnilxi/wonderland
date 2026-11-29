@@ -1,7 +1,8 @@
 import { actorPositions, actors, actorsById, dinnerSeat, dinnerTable, parkGate, penguinPark } from './actors';
 import { discoveries, places, type Place } from './config';
 import { surprisePlaza } from './surprise';
-import { car, clearInput, liveView, useGame } from './state';
+import { journeyStop, type JourneyStop } from './journey';
+import { car, liveView, useGame } from './state';
 
 export type Point = { x: number; z: number };
 export const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -20,7 +21,7 @@ export const buildings = [
 export const dinnerTables = [dinnerTable, { x: -18.6, z: -17.55 }, { x: -11.4, z: -17.55 }];
 
 const customApproaches: Record<string, Point & { reach: number }> = {
-  plaza: { x: surprisePlaza.x, z: surprisePlaza.z+11.85, reach: 5.85 },
+  plaza: { x: surprisePlaza.x, z: surprisePlaza.z+8.5, reach: 3.75 },
   dinner: { ...dinnerSeat, reach: 2.05 },
   cake: { x: 15, z: -11.25, reach: 2.65 },
   cinema: { x: 0, z: -22, reach: 4.2 },
@@ -41,7 +42,22 @@ const placeTargets = places.filter(place => place.id !== 'candy' && place.id !==
 export function travelTo(place: Place, yaw = 0) {
   const target = approaches.get(place.id);
   const spawn = place.id === 'candy' ? { x: place.x, z: 17 } : target;
-  if (spawn) useGame.getState().travel({ x: spawn.x, z: spawn.z, yaw, pitch: place.id === 'plaza' ? .19 : place.id === 'wheel' ? .13 : -.06 });
+  if (!spawn) return;
+  if (blocked(spawn.x,spawn.z,.45)) {
+    travelToPoint(spawn.x,spawn.z);
+    return;
+  }
+  useGame.getState().travel({ x: spawn.x, z: spawn.z, yaw, pitch: place.id === 'plaza' ? .19 : place.id === 'wheel' ? .13 : -.06 });
+}
+
+export function visitJourney(id?: JourneyStop) {
+  const game=useGame.getState();
+  const stop=journeyStop(id ?? game.step);
+  if(!stop)return;
+  game.guideTo(stop.id);
+  if(stop.id==='fireworks'){game.startShow();return;}
+  const place=placeById.get(stop.place);
+  if(place)travelTo(place);
 }
 
 export function travelToPoint(x: number, z: number) {
@@ -89,6 +105,15 @@ export function nearActor(id: string, point: Point, range = 3.15) {
   return !!actor && distance(point, actor) < range;
 }
 
+export const emptyCars = [
+  { id: 'car-entrance', name: 'Strawberry Buggy', vehicle: 0, x: -4.4, z: 15.6, yaw: -1.35 },
+  { id: 'car-garage-1', name: 'Sunny Roadster', vehicle: 1, x: 8.2, z: 13.6, yaw: -.56 },
+  { id: 'car-garage-2', name: 'Sky Cruiser', vehicle: 2, x: 11.8, z: 13.6, yaw: .4 },
+  { id: 'car-cinema', name: 'Lavender Cab', vehicle: 3, x: -19.5, z: -16.5, yaw: .35 },
+  { id: 'car-park', name: 'Mint Convertible', vehicle: 4, x: 35.5, z: 14.2, yaw: 1.57 },
+  { id: 'car-parade', name: 'Royal Float Car', vehicle: 5, x: 58.2, z: -4.8, yaw: 3.14 },
+] as const;
+
 export function nearbyActions(point: Point, target: string, driving: boolean) {
   const { gateOpen, guiding, step } = useGame.getState();
   const allowGate = !gateOpen || guiding && step === 'gate';
@@ -121,6 +146,15 @@ export function nearbyActions(point: Point, target: string, driving: boolean) {
       focus = 'parked-car';
       closest = distance(car, point);
     }
+    const picked = useGame.getState().pickedCars;
+    for (const ec of emptyCars) {
+      if (picked.includes(ec.id)) continue;
+      const d = distance(ec, point);
+      if (d < 4 && d < closest) {
+        focus = 'empty-car:' + ec.id;
+        closest = d;
+      }
+    }
   }
   for (const discovery of discoveries) {
     const d = distance(discovery, point);
@@ -141,39 +175,55 @@ export function hasCarRoom(point: Point) {
   });
 }
 
-export function enterCar(vehicle?: number, pickup?: Point) {
+export function enterCar(vehicle?: number, pickup?: Point, yawOverride?: number, exactSpot = false) {
   const state = useGame.getState();
-  if (vehicle !== undefined || !car.parked) {
-    const yaw=pickup?liveView.yaw:-Math.PI/2;
-    const parking=pickup&&[0,-Math.PI/2,Math.PI/2,Math.PI].map(turn=>({
+  if (state.driving) {
+    useGame.setState({vehicle:vehicle ?? state.vehicle, panel:''});
+    return;
+  }
+  if (state.activity) return;
+  let parking: Point | undefined = car;
+  let yaw = yawOverride ?? car.yaw;
+  if (pickup && exactSpot) {
+    parking = { x: pickup.x, z: pickup.z };
+  } else if (pickup) {
+    yaw = yawOverride ?? liveView.yaw;
+    const options = [0,-Math.PI/2,Math.PI/2,Math.PI,-Math.PI/4,Math.PI/4];
+    parking = options.map(turn=>({
       x:pickup.x-Math.sin(yaw+turn)*2.2,z:pickup.z-Math.cos(yaw+turn)*2.2,
     })).find(point=>!blocked(point.x,point.z,1.05));
-    Object.assign(car,{x:parking?.x??10,z:parking?.z??12.5,yaw,speed:0,steer:0});
-
+    if (!parking) {
+      useGame.setState({panel:'',notice:'Walk onto an open path to call your car.'});
+      return;
+    }
+  } else if (vehicle !== undefined || !car.parked) {
+    parking = {x:10,z:12.5};
+    yaw = -Math.PI/2;
   }
-  car.parked = true;
-  car.entry = .85;
-  car.door = 0;
-  clearInput();
-  useGame.setState({ vehicle: vehicle ?? state.vehicle, driving: true, drove:false, panel: '', ride: '', rideRunning:false, chairs: false, camera: 0, tour: false });
+  if (!state.enterActivity('car',{vehicle:vehicle ?? state.vehicle,driving:true,drove:false,camera:0})) return;
+  Object.assign(car,{...parking,yaw,speed:0,steer:0,entry:.85,door:0,parked:true});
   state.record('garage');
 }
 
-export function exitCar() {
-  const candidates = [1.5, 2.0, 1.1].flatMap(dist => [
-    { x: car.x + Math.cos(car.yaw) * dist, z: car.z - Math.sin(car.yaw) * dist },
-    { x: car.x - Math.cos(car.yaw) * dist, z: car.z + Math.sin(car.yaw) * dist },
-    { x: car.x + Math.sin(car.yaw) * dist, z: car.z + Math.cos(car.yaw) * dist },
-    { x: car.x - Math.sin(car.yaw) * dist, z: car.z - Math.cos(car.yaw) * dist },
-  ]);
-  const exit = candidates.find(point => !blocked(point.x, point.z, .37));
-  if (!exit) return false;
-  car.entry = .7;
-  useGame.setState(s => ({ driving: false, tour: false, joined: false, trip: s.trip + 1, snap: false, spawn: { ...exit, yaw: car.yaw, pitch: 0 } }));
-  Object.assign(liveView, { ...exit, yaw: car.yaw, pitch: 0 });
-  clearInput();
-  car.speed = 0;
-  return true;
+export function exitCar(force = false) {
+  const state = useGame.getState();
+  if (!state.driving) return false;
+  // Try the doors first, then the rest of the perimeter, including tight corners.
+  const radii = force ? [1.55,2.2,3,4.2,5.5] : [1.55,2.2,3,4.2];
+  for (const radius of radii) {
+    for (let side=0;side<8;side++) {
+      const angle = car.yaw + (side%2 ? Math.PI : 0) + Math.floor(side/2)*Math.PI/4;
+      const position = {x:car.x+Math.cos(angle)*radius,z:car.z-Math.sin(angle)*radius};
+      if (blocked(position.x,position.z,.38)) continue;
+      car.entry = .7;
+      return state.exitActivity('car',position);
+    }
+  }
+  if (force) {
+    car.entry = .7;
+    return state.exitActivity('car', { x: car.x, z: car.z });
+  }
+  return false;
 }
 
 const gridSize = 2;

@@ -1,5 +1,5 @@
 export const journeyStops = [
-  { id: 'surprise', label: 'Open the grand gift', icon: 'gift', place: 'plaza', detail: 'Follow the trail to Bhavna’s giant red present.' },
+  { id: 'surprise', label: 'Open the grand gift', icon: 'gift', place: 'plaza', detail: 'Follow the trail to the giant red welcome gift.' },
   { id: 'fireworks', label: 'Midnight fireworks', icon: 'spark', place: '', detail: 'Look up from wherever you are.' },
   { id: 'dinner', label: 'Birthday dinner', icon: 'dinner', place: 'dinner', detail: 'Follow the trail to an open chair.' },
   { id: 'cake', label: 'Make a wish', icon: 'cake', place: 'cake', detail: 'Find the birthday cake and make a wish for Bhavna.' },
@@ -7,7 +7,7 @@ export const journeyStops = [
   { id: 'garage', label: 'Pick a toy car', icon: 'car', place: 'garage', detail: 'Stop at the garage and take a car for a spin.' },
   { id: 'gate', label: 'Open the park gate', icon: 'gate', place: 'gate', detail: 'Drive or walk to the golden gate and open it.' },
   { id: 'rides', label: 'Take a ride', icon: 'ride', place: 'carousel', detail: 'Try the carousel or any other amusement park ride.' },
-  { id: 'parade', label: 'Cheer the parade', icon: 'parade', place: 'parade', detail: 'Find the parade street and give the cake float a cheer.' },
+  { id: 'parade', label: 'Grand Birthday Parade', icon: 'parade', place: 'parade', detail: 'Watch the grand birthday finale, then relax with the animal friends.' },
   { id: 'animals', label: 'Meet the penguins', icon: 'heart', place: 'animals', detail: 'Say hi to a penguin or another animal friend in the garden.' },
 ] as const;
 

@@ -1,8 +1,21 @@
 'use client';
+import { eatingDuration } from './meals';
+import { GrandParade, paradeClock } from './parade';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Bloom, EffectComposer } from '@react-three/postprocessing';
 import { memo, useEffect, useMemo, useRef } from 'react';
 import * as T from 'three';
+
+// @react-three/fiber v9 internally instantiates THREE.Clock which Three.js 0.183+ marks deprecated in favor of THREE.Timer.
+if (typeof window !== 'undefined' && !(console.warn as { __r3fClockPatched?: boolean }).__r3fClockPatched) {
+  const originalWarn = console.warn;
+  const filteredWarn = (...args: unknown[]) => {
+    if (typeof args[0] === 'string' && args[0].includes('THREE.Clock: This module has been deprecated')) return;
+    originalWarn.apply(console, args);
+  };
+  (filteredWarn as { __r3fClockPatched?: boolean }).__r3fClockPatched = true;
+  console.warn = filteredWarn;
+}
 import { contextualAction } from './actions';
 import { dinnerSeat, dinnerTable, parkGate } from './actors';
 import { chime } from './audio';
@@ -11,14 +24,14 @@ import { birthday, discoveries } from './config';
 import { burst } from './effects';
 import { waypoint } from './journey';
 import { Character } from './models';
-import { blocked, distance, lap, nearbyActions } from './navigation';
+import { atDestination, blocked, distance, lap, nearbyActions } from './navigation';
 import { pointing } from './pointing';
 import { Particles } from './particles';
 import { ridePose } from './rides';
 import { surprisePlaza, surpriseTiming } from './surprise';
 import { MidnightGarden } from './midnight-garden';
 import { Sky } from './sky';
-import { cameraView, car, input, liveView, showTiming, useGame, viewZoom } from './state';
+import { cameraView, car, input, liveView, paradeLive, showTiming, useGame, viewZoom } from './state';
 import { Town } from './town';
 
 const { damp, clamp } = T.MathUtils;
@@ -33,14 +46,15 @@ const up = new T.Vector3(0,1,0);
 function Movement({activate}:{activate:(id:string)=>void}) {
   const { camera } = useThree();
   const travelSeen = useRef(-1);
+  const arrival=useRef(performance.now());
   const speed = useRef({ x:0,z:0 });
   const touring = useRef({ active:false,index:0 });
   const confettiAt = useRef(0);
   const seated = useRef(false);
   const avatar = useRef<T.Group>(null);
   const focusAt = useRef(0);
+  const cinemaEntered = useRef(false);
   const carView = useRef({ ...drivingCameras[0] });
-  const lookVel = useRef({ yaw:0, pitch:0 });
   const driveLook = useRef({ yaw:0, pitch:0, active:false, camera:0 });
   const avatarYaw = useRef(0);
   const walkTurn = useRef(0);
@@ -50,7 +64,8 @@ function Movement({activate}:{activate:(id:string)=>void}) {
     pos:new T.Vector3(), look:new T.Vector3(), anchor:new T.Vector3(), dir:new T.Vector3(),
     orientation:new T.Quaternion(), matrix:new T.Matrix4(),
     savedPosition:new T.Vector3(), savedRotation:new T.Quaternion(), savedFov:65,
-    savedYaw:0, savedPitch:0,
+    lastActivity:useGame.getState().activity, transitioning:false, transitionAt:0,
+    fromPosition:new T.Vector3(), fromRotation:new T.Quaternion(), fromFov:65,
     showStarted:-1,surpriseStarted:-1,
   }),[]);
   const ease = (value:number)=>T.MathUtils.smootherstep(clamp(value,0,1),0,1);
@@ -68,6 +83,7 @@ function Movement({activate}:{activate:(id:string)=>void}) {
       Object.assign(liveView,state.spawn);
       speed.current.x=speed.current.z=0;
       seated.current=false;
+      if (state.snap) cinemaEntered.current=false;
       focusAt.current=0;
       if(state.snap){
         camera.position.set(liveView.x,1.65,liveView.z);
@@ -77,17 +93,17 @@ function Movement({activate}:{activate:(id:string)=>void}) {
       }
     }
 
-    if(pose.showStarted!==-1&&!state.show){
-      pose.showStarted=-1;
-      camera.position.copy(pose.savedPosition);
-      camera.quaternion.copy(pose.savedRotation);
-      if(camera instanceof T.PerspectiveCamera){camera.fov=pose.savedFov;camera.updateProjectionMatrix();}
-      liveView.yaw=pose.savedYaw;
-      liveView.pitch=pose.savedPitch;
-      orbitSmooth.current.yaw=pose.savedYaw;
-      orbitSmooth.current.pitch=pose.savedPitch;
-      orbitSmooth.current.ready=true;
-      lookVel.current.yaw=lookVel.current.pitch=0;
+    if (pose.lastActivity !== state.activity) {
+      pose.lastActivity=state.activity;
+      pose.transitioning=!state.reduced && !state.snap;
+      // snap describes the last explicit map travel. An activity always starts
+      // from the current camera, including one entered immediately after travel.
+      if (state.activity && !state.reduced) pose.transitioning=true;
+      pose.transitionAt=now;
+      pose.fromPosition.copy(camera.position);
+      pose.fromRotation.copy(camera.quaternion);
+      pose.fromFov=camera instanceof T.PerspectiveCamera?camera.fov:65;
+      speed.current.x=speed.current.z=walkTurn.current=0;
     }
 
     if(state.show){
@@ -98,29 +114,21 @@ function Movement({activate}:{activate:(id:string)=>void}) {
         pose.savedPosition.copy(camera.position);
         pose.savedRotation.copy(camera.quaternion);
         pose.savedFov=camera instanceof T.PerspectiveCamera?camera.fov:65;
-        pose.savedYaw=liveView.yaw;
-        pose.savedPitch=liveView.pitch;
-        lookVel.current.yaw=lookVel.current.pitch=0;
-        speed.current.x=speed.current.z=0;
       }
-      if(restore&&now-restore>showTiming.restore*.76){
-        camera.position.copy(pose.savedPosition);
-        camera.quaternion.copy(pose.savedRotation);
-        if(camera instanceof T.PerspectiveCamera){camera.fov=pose.savedFov;camera.updateProjectionMatrix();}
-        liveView.yaw=pose.savedYaw;
-        liveView.pitch=pose.savedPitch;
-        orbitSmooth.current.yaw=pose.savedYaw;
-        orbitSmooth.current.pitch=pose.savedPitch;
-        orbitSmooth.current.ready=true;
-        lookVel.current.yaw=lookVel.current.pitch=0;
-      }else{
-        const aspect=camera instanceof T.PerspectiveCamera?camera.aspect:1;
-        const depth=clamp(4.5/(Math.max(.34,aspect)*.59),11.8,23);
-        const settle=ease((now-started)/showTiming.turn);
-        camera.position.set(surprisePlaza.x,3.32,surprisePlaza.z+depth+(1-settle)*.95);
-        pose.look.set(surprisePlaza.x,3.47+settle*.16,surprisePlaza.z);
-        camera.lookAt(pose.look);
-        if(camera instanceof T.PerspectiveCamera){camera.fov=63;camera.updateProjectionMatrix();}
+      const aspect=camera instanceof T.PerspectiveCamera?camera.aspect:1;
+      const depth=clamp(4.5/(Math.max(.32,aspect)*.59),11.8,26);
+      pose.pos.set(surprisePlaza.x,3.32,surprisePlaza.z+depth);
+      pose.look.set(surprisePlaza.x,3.63,surprisePlaza.z);
+      pose.matrix.lookAt(pose.pos,pose.look,up);
+      pose.orientation.setFromRotationMatrix(pose.matrix);
+      const rise=ease(((restore||now)-started)/(state.reduced?180:showTiming.turn));
+      const fall=restore?1-ease((now-restore)/showTiming.restore):1;
+      const weight=rise*fall;
+      camera.position.lerpVectors(pose.savedPosition,pose.pos,weight);
+      camera.quaternion.slerpQuaternions(pose.savedRotation,pose.orientation,weight);
+      if(camera instanceof T.PerspectiveCamera){
+        camera.fov=T.MathUtils.lerp(pose.savedFov,63,weight);
+        camera.updateProjectionMatrix();
       }
       scanHeading();
       return;
@@ -155,7 +163,7 @@ function Movement({activate}:{activate:(id:string)=>void}) {
       return;
     }
 
-    const playing = !state.panel && !state.watching && !state.ride;
+    const playing = !state.panel && !state.watching && !state.ride && !state.paradeView;
     const moving = playing && !state.chairs;
     const keys = input.keys;
     const key = (a:string,b:string)=>Number(keys.has(a)||keys.has(b));
@@ -163,16 +171,22 @@ function Movement({activate}:{activate:(id:string)=>void}) {
     let anchor = false;
     let movingSpeed = 0;
 
-    if(state.ride && ridePose.id===state.ride){
-      pose.pos.copy(ridePose.eye);
-      pose.look.copy(ridePose.look);
+    if(state.paradeView){
+      const aspect=camera instanceof T.PerspectiveCamera?camera.aspect:1;
+      const distance=Math.max(16,10/Math.max(.35,aspect));
+      const drift=state.reduced?0:Math.sin(paradeClock.time*.16)*.7;
+      pose.pos.set(drift,5.5,distance);
+      pose.look.set(0,3.2,0);
+      desiredFov=50;
     } else if(state.driving){
       car.entry=Math.max(0,car.entry-dt);
       car.door=-Math.sin(car.entry/.85*Math.PI)*1.04;
-      let steer=clamp(input.x+key('d','arrowright')-key('a','arrowleft'),-1,1);
+      const arrowSteer=(input.steerRight?1:0)-(input.steerLeft?1:0);
+      let steer=clamp(input.x+arrowSteer+key('d','arrowright')-key('a','arrowleft'),-1,1);
       const pedals=input.brake?-1:input.accelerator?1:0;
       const joyThrottle=Math.abs(input.y)>.18?-input.y:0;
       let throttle=key('s','arrowdown')?-1:key('w','arrowup')?1:pedals||joyThrottle;
+      if(!throttle&&Math.abs(steer)>.22&&!input.brake)throttle=.45;
       if(state.tour && !steer && !throttle){
         if(!touring.current.active){
           touring.current.index=lap.reduce((closest,stop,i)=>Math.hypot(stop[0]-car.x,stop[1]-car.z)<Math.hypot(lap[closest][0]-car.x,lap[closest][1]-car.z)?i:closest,0);
@@ -187,9 +201,9 @@ function Movement({activate}:{activate:(id:string)=>void}) {
       }
       touring.current.active=state.tour;
       if(!moving||car.entry>0)throttle=steer=0;
-      const changingDirection=throttle*car.speed<0&&Math.abs(car.speed)>.25;
-      const requested=changingDirection?0:throttle>0?10.5*throttle:3.8*throttle;
-      car.speed=damp(car.speed,requested,changingDirection?9.5:throttle?3.6:4.2,dt);
+      const changingDirection=throttle*car.speed<0&&Math.abs(car.speed)>.3;
+      const requested=changingDirection?0:throttle>0?10.5*throttle:4.2*throttle;
+      car.speed=damp(car.speed,requested,changingDirection?13:throttle?4.2:4.5,dt);
       if(!state.drove&&Math.abs(car.speed)>1.15)useGame.setState({drove:true});
       movingSpeed=Math.abs(car.speed);
       car.steer=damp(car.steer,steer,10,dt);
@@ -217,16 +231,6 @@ function Movement({activate}:{activate:(id:string)=>void}) {
           if(vy||vp){
             driveLook.current.yaw-=vy;
             driveLook.current.pitch=clamp(driveLook.current.pitch-vp,-.85,1.05);
-            const step=Math.max(dt,.012);
-            lookVel.current.yaw=T.MathUtils.lerp(lookVel.current.yaw,vy/step,.45);
-            lookVel.current.pitch=T.MathUtils.lerp(lookVel.current.pitch,vp/step,.45);
-          }else if(!state.reduced){
-            driveLook.current.yaw-=lookVel.current.yaw*dt;
-            driveLook.current.pitch=clamp(driveLook.current.pitch-lookVel.current.pitch*dt,-.85,1.05);
-            lookVel.current.yaw=damp(lookVel.current.yaw,0,18,dt);
-            lookVel.current.pitch=damp(lookVel.current.pitch,0,18,dt);
-            if(Math.abs(lookVel.current.yaw)<0.02)lookVel.current.yaw=0;
-            if(Math.abs(lookVel.current.pitch)<0.02)lookVel.current.pitch=0;
           }
         }
       }
@@ -271,7 +275,7 @@ function Movement({activate}:{activate:(id:string)=>void}) {
         liveView.yaw=Math.atan2(dinnerSeat.x-dinnerTable.x,dinnerSeat.z-dinnerTable.z);
         liveView.pitch=-.075;
         speed.current.x=speed.current.z=0;
-        lookVel.current.yaw=lookVel.current.pitch=0;
+
       }
       seated.current=state.chairs;
       if(playing){
@@ -279,16 +283,6 @@ function Movement({activate}:{activate:(id:string)=>void}) {
         if(vy||vp){
           liveView.yaw-=vy;
           liveView.pitch=clamp(liveView.pitch-vp,-1.05,.95);
-          const step=Math.max(dt,.012);
-          lookVel.current.yaw=T.MathUtils.lerp(lookVel.current.yaw,vy/step,.5);
-          lookVel.current.pitch=T.MathUtils.lerp(lookVel.current.pitch,vp/step,.5);
-        }else if(!state.reduced){
-          liveView.yaw-=lookVel.current.yaw*dt;
-          liveView.pitch=clamp(liveView.pitch-lookVel.current.pitch*dt,-1.05,.95);
-          lookVel.current.yaw=damp(lookVel.current.yaw,0,18,dt);
-          lookVel.current.pitch=damp(lookVel.current.pitch,0,18,dt);
-          if(Math.abs(lookVel.current.yaw)<0.02)lookVel.current.yaw=0;
-          if(Math.abs(lookVel.current.pitch)<0.02)lookVel.current.pitch=0;
         }
       }
       walkTurn.current=damp(walkTurn.current,moving?input.x*1.65:0,7,dt);
@@ -299,7 +293,7 @@ function Movement({activate}:{activate:(id:string)=>void}) {
       if(mag>1){x/=mag;z/=mag;}
       const isBraking = mag < 0.04;
       const sin=Math.sin(liveView.yaw),cos=Math.cos(liveView.yaw);
-      const accel = isBraking ? 8 : 5.5;
+      const accel = isBraking ? 12 : 7.5;
       speed.current.x=damp(speed.current.x,(x*cos-z*sin)*5.6,accel,dt);
       speed.current.z=damp(speed.current.z,(-x*sin-z*cos)*5.6,accel,dt);
       const walkSpeed=Math.hypot(speed.current.x,speed.current.z);
@@ -332,11 +326,11 @@ function Movement({activate}:{activate:(id:string)=>void}) {
       if(outside){
         const dist=3.6;
         pose.pos.set(
-          orb.x+osin*dist*cosPitch,
+          orb.x+osin*dist*cosPitch+ocos*1.16,
           Math.max(.42,1.62-sinPitch*dist*.82),
-          orb.z+ocos*dist*cosPitch,
+          orb.z+ocos*dist*cosPitch-osin*1.16,
         );
-        pose.look.set(orb.x,1.25+sinPitch*1.1,orb.z);
+        pose.look.set(orb.x-osin*3,1.25+sinPitch*1.1,orb.z-ocos*3);
       }else{
         const height=state.chairs?1.38:1.65;
         pose.pos.set(orb.x,height,orb.z);
@@ -347,36 +341,58 @@ function Movement({activate}:{activate:(id:string)=>void}) {
       }
     }
 
+    if(now-arrival.current<2100 && state.trip<=1 && !state.activity && !state.reduced){
+      const t=T.MathUtils.smootherstep((now-arrival.current)/2100,0,1);
+      pose.pos.z+=(1-t)*6;
+      pose.pos.y+=(1-t)*1.2;
+    }
     input.dx=input.dy=0;
     if(state.watching && camera instanceof T.PerspectiveCamera){
-      const distance=clamp(7.05/(Math.tan(T.MathUtils.degToRad(65/2))*camera.aspect*.81),9.5,17);
-      desiredFov=clamp(T.MathUtils.radToDeg(2*Math.atan(Math.max(7.05/(distance*camera.aspect*.86),4.1/(distance*.7)))),53,106);
-      pose.pos.set(0,2.35,-31.96+distance);
-      pose.look.set(0,4,-31.96);
+      const distance=clamp(8/camera.aspect,10,17);
+      const halfHeight=Math.max(7.2/(camera.aspect*.90),4.15/.68);
+      desiredFov=T.MathUtils.radToDeg(2*Math.atan(halfHeight/distance));
+      const eyeHeight=4-Math.min(.95,halfHeight*.13);
+      pose.pos.set(0,eyeHeight,-31.96+distance);
+      pose.look.set(0,eyeHeight,-31.96);
+      anchor=false;
+    }
+
+    if(state.chairs&&state.dinnerEatingAt&&now-state.dinnerEatingAt<eatingDuration){
+      // Keep both the chosen plate and the guest's hands in the dinner shot.
+      pose.pos.set(dinnerSeat.x+3.3,2.25,dinnerSeat.z-1);
+      pose.look.set(dinnerSeat.x,1.1,dinnerSeat.z-1.1);
+      desiredFov=camera instanceof T.PerspectiveCamera&&camera.aspect<1?64:52;
       anchor=false;
     }
 
     zoomSmooth.current=damp(zoomSmooth.current,viewZoom.factor,10,dt);
-    if(!state.watching&&!state.ride)desiredFov*=zoomSmooth.current;
+    if(!state.watching&&!state.ride&&!state.dinnerEatingAt)desiredFov*=zoomSmooth.current;
     if(anchor)pullCamera(pose.anchor,pose.pos);
-    const isWalking=!state.ride&&!state.driving&&!state.chairs&&!state.watching;
-    const easePos=1-Math.exp(-dt*(state.ride?8.5:state.chairs||state.watching?8:state.driving?11:isWalking?28:13));
-    camera.position.lerp(pose.pos,state.reduced&&!state.ride?1:easePos);
-    if(anchor && (state.third||state.driving) && !state.chairs)pullCamera(pose.anchor,camera.position);
-    pose.matrix.lookAt(camera.position,pose.look,up);
+    const entering=pose.transitioning && now-pose.transitionAt<700;
+    pose.transitioning=entering;
+    pose.matrix.lookAt(pose.pos,pose.look,up);
     pose.orientation.setFromRotationMatrix(pose.matrix);
-    const easeRot=1-Math.exp(-dt*(state.ride?9.5:isWalking?32:15));
-    camera.quaternion.slerp(pose.orientation,state.reduced?1:easeRot);
-
-    if(camera instanceof T.PerspectiveCamera && Math.abs(camera.fov-desiredFov)>.05){
-      camera.fov=damp(camera.fov,desiredFov,11,dt);
+    if(entering){
+      const t=ease((now-pose.transitionAt)/700);
+      camera.position.lerpVectors(pose.fromPosition,pose.pos,t);
+      camera.quaternion.slerpQuaternions(pose.fromRotation,pose.orientation,t);
+      desiredFov=T.MathUtils.lerp(pose.fromFov,desiredFov,t);
+    }else{
+      const follow=state.ride?9:state.driving?10:16;
+      const weight=state.reduced?1:1-Math.exp(-dt*follow);
+      camera.position.lerp(pose.pos,weight);
+      camera.quaternion.slerp(pose.orientation,weight);
+      if(anchor && (state.third||state.driving) && !state.chairs)pullCamera(pose.anchor,camera.position);
+    }
+    if(camera instanceof T.PerspectiveCamera && Math.abs(camera.fov-desiredFov)>.02){
+      camera.fov=entering?desiredFov:damp(camera.fov,desiredFov,12,dt);
       camera.updateProjectionMatrix();
     }
     scanHeading();
 
     if(avatar.current){
       const onRide=!!state.ride&&state.external&&ridePose.id===state.ride;
-      avatar.current.visible=onRide||state.third&&!state.ride&&!state.driving&&!state.watching&&!state.chairs;
+      avatar.current.visible=onRide||state.third&&!state.ride&&!state.driving&&!state.watching&&!state.chairs&&!state.paradeView;
       avatar.current.scale.setScalar(onRide?.52:1);
       if(onRide){
         avatar.current.position.copy(ridePose.seat);
@@ -397,6 +413,12 @@ function Movement({activate}:{activate:(id:string)=>void}) {
       burst(parkGate.x,2,parkGate.z,'confetti');
       chime('ride');
       state.record('gate');
+    }
+    if (!atDestination('cinema',liveView,2)) cinemaEntered.current=false;
+    else if (state.watching || state.driving && car.entry>0) cinemaEntered.current=true;
+    if (playing && !state.chairs && !cinemaEntered.current && atDestination('cinema',liveView)) {
+      cinemaEntered.current=true;
+      activate('cinema');
     }
     if(now>=focusAt.current&&!state.watching&&!state.ride){
       focusAt.current=now+95;
@@ -420,8 +442,8 @@ function Pointing(){
     if(!state.guiding||state.panel||state.show||state.surprise||state.giftView||state.watching||state.ride||state.driving)return;
     if(state.step==='fireworks'){
       pointing.kind='sky';
-      pointing.x=51;
-      pointing.y=17;
+      pointing.x=70;
+      pointing.y=15;
       return;
     }
     if(state.step!=='surprise'||state.surpriseOpened||state.near!=='plaza')return;
@@ -430,7 +452,7 @@ function Pointing(){
     if(anchor.z>1||anchor.z< -1||Math.abs(anchor.x)>.89||Math.abs(anchor.y)>.86)return;
     pointing.kind='gift';
     pointing.x=Math.max(22,Math.min(78,(anchor.x+1)*50));
-    pointing.y=Math.max(18,Math.min(62,(1-anchor.y)*50-8));
+    pointing.y=Math.max(18,Math.min(62,(1-anchor.y)*50-10));
   },1.45);
   return null;
 }
@@ -463,23 +485,32 @@ function AdaptResolution({max}:{max:number}) {
   return null;
 }
 
+function Ready({onReady}:{onReady:()=>void}) {
+  const sent=useRef(false);
+  useFrame(()=>{if(!sent.current){sent.current=true;requestAnimationFrame(onReady);}},3);
+  return null;
+}
+
 function Draw() {
   useFrame(({gl,scene,camera})=>{gl.render(scene,camera);},2);
   return null;
 }
 
-function WorldView({activate}:{activate:(id:string)=>void}) {
+function WorldView({activate,onReady}:{activate:(id:string)=>void;onReady:()=>void}) {
   const quality=useGame(s=>s.quality);
   const midnight=useGame(s=>!!s.show);
+  const parade=useGame(s=>s.paradeView);
   const max=birthday.graphics[quality];
   return <Canvas aria-label="Interactive three-dimensional toy town" dpr={[.7,max]} gl={{antialias:quality!=='low',powerPreference:'high-performance'}} camera={{position:[0,1.65,17],fov:65,near:.055,far:240}}>
-    <group visible={!midnight}><Town activate={activate}/></group>
+    <group visible={!midnight&&!parade}><Town activate={activate}/></group>
     {midnight&&<MidnightGarden/>}
+    {parade&&<GrandParade/>}
     <Sky/>
     <Movement activate={activate}/>
     <Pointing/>
     <Particles/>
     <AdaptResolution max={max}/>
+    <Ready onReady={onReady}/>
     {quality==='high'?<EffectComposer renderPriority={2} multisampling={0}><Bloom intensity={.28} luminanceThreshold={.86} mipmapBlur/></EffectComposer>:<Draw/>}
   </Canvas>;
 }

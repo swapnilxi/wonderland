@@ -1,3 +1,4 @@
+import { paradeClock } from './parade';
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as T from 'three';
@@ -8,6 +9,7 @@ import { environment, showTiming, tickPhase, tickShow, useGame } from './state';
 
 const palette = ['#61caff','#ffac83','#191b50'].map(color=>new T.Color(color));
 const tone = new T.Color();
+const paradeNight = new T.Color('#090e30');
 const sparkleColors = ['#ffe1a0','#fff0be','#ffa5cb','#96ecff','#faba74','#c8a7ff'].map(color=>new T.Color(color));
 const gold = new T.Color('#ffd586');
 const bursts = [
@@ -228,8 +230,13 @@ export function Sky() {
     const now=performance.now();
     tickPhase(now);
     tickShow(now);
-    const n=environment.darkness;
+    const parade=useGame.getState().paradeView;
+    const n=parade ? .50+.50*T.MathUtils.smoothstep(paradeClock.time,0,48) : environment.darkness;
+    if(parade)environment.darkness=n;
     tone.copy(n<.46?palette[0]:palette[1]).lerp(n<.46?palette[1]:palette[2],n<.46?n/.46:(n-.46)/.54);
+    if(parade){
+      tone.set('#755595').lerp(paradeNight,T.MathUtils.smoothstep(paradeClock.time,0,48));
+    }
     dome.current?.color.copy(tone);
     if(scene.fog instanceof T.Fog){
       scene.fog.color.copy(tone);
@@ -241,15 +248,15 @@ export function Sky() {
       sun.current.color.set(n>.55?'#d4ccff':'#fff1cb');
       sun.current.position.set(-18+28*n,27-14*n,13);
     }
-    if(ambient.current)ambient.current.intensity=1.7-.46*n;
+    if(ambient.current)ambient.current.intensity=parade?1.65:1.7-.46*n;
     if(stars.current)stars.current.opacity=Math.max(0,(n-.42)/.58);
-    if(moon.current)moon.current.visible=n>.59;
+    if(moon.current)moon.current.visible=!parade&&n>.59;
     if(clouds.current){
       clouds.current.position.x=Math.sin(clock.elapsedTime*.062)*13;
-      clouds.current.visible=n<.75;
+      clouds.current.visible=!parade&&n<.75;
     }
     if(lanterns.current){
-      lanterns.current.visible=n>.63;
+      lanterns.current.visible=!parade&&n>.63;
       lanterns.current.position.y=4+Math.sin(clock.elapsedTime*.26)*1.3;
     }
   });
@@ -259,7 +266,7 @@ export function Sky() {
     <directionalLight ref={sun} position={[-18,27,13]} intensity={2.45} color="#fff1cb"/>
     <mesh position={[31,0,-10]} onClick={event=>{
       const state=useGame.getState();
-      if(state.panel) return;
+      if(state.panel || event.ray.direction.y <= .015) return;
       event.stopPropagation();
       state.startShow();
     }}>

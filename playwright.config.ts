@@ -1,20 +1,26 @@
 import { defineConfig, devices } from '@playwright/test';
 
+const port=Number(process.env.PLAYWRIGHT_PORT||4173);
 export default defineConfig({
   testDir: './tests',
   timeout: 65000,
   workers: 1,
-  use: {
-    ...devices['Pixel 7'],
-    baseURL: 'http://127.0.0.1:4173',
-    launchOptions: {
-      executablePath: process.env.BROWSER_PATH,
-      args: ['--enable-webgl', '--enable-unsafe-swiftshader', '--use-angle=swiftshader'],
-    },
-  },
+  use: {baseURL: 'http://127.0.0.1:'+port},
+  projects: [
+    {name:'Android Chromium', use:{
+      ...devices['Pixel 7'],
+      launchOptions:{
+        executablePath:process.env.BROWSER_PATH,
+        args:['--enable-webgl','--enable-unsafe-swiftshader','--use-angle=swiftshader'],
+      },
+    }},
+    {name:'iPhone WebKit', grep:/dinner menu and eating|map and journey teleport|grand parade acts|cinema decodes|sound-restricted|table collision/, use:{
+      ...devices['iPhone 13'],
+    }},
+  ],
   webServer: process.env.PLAYWRIGHT_EXTERNAL_SERVER ? undefined : {
-    command: 'python3 -m http.server 4173 --bind 127.0.0.1 --directory out',
-    port: 4173,
+    command: 'python3 -m http.server '+port+' --bind 127.0.0.1 --directory '+(process.env.PLAYWRIGHT_DIRECTORY||'out'),
+    port,
     reuseExistingServer: true,
   },
 });

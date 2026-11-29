@@ -1,4 +1,4 @@
-export const surprisePlaza = { x: 32, z: -10.8 };
+export const surprisePlaza = { x: 0, z: -6 };
 export const surpriseTiming = { focus: 1450, hold: 11700, restore: 1200, gift: 4150 };
 export const surpriseName = 'The Magical Birthday Surprise';
 

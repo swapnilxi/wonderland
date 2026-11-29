@@ -2,6 +2,7 @@ import { useFrame } from '@react-three/fiber';
 import { RoundedBox } from '@react-three/drei';
 import { useMemo, useEffect, useRef, type ReactNode } from 'react';
 import * as T from 'three';
+import { dinnerMenu, eatingDuration } from './meals';
 import { birthday, vehicles } from './config';
 import { reactions, type Actor } from './actors';
 import { car, environment, liveView, useGame } from './state';
@@ -114,15 +115,21 @@ export function Character({rabbit=false,c='#ff4865',skin='#ae6643',mode='idle',p
   const prevHeading = useRef(faced);
   const bankRoll = useRef(0);
   const isSeated = mode === 'seated';
+  const selectedDish=useGame(s=>player&&isSeated?s.dinnerDish:null);
+  const bite=useRef<T.Group>(null);
+  const worldPosition=useMemo(()=>new T.Vector3(),[]);
   const notNearby = (x:number,z:number) => (liveView.x-x)**2 + (liveView.z-z)**2 > 55**2;
-  useFrame(({clock}, dt) => {
+  useFrame(({clock,camera}, dt) => {
     if (!body.current || !legs.current[0] || !legs.current[1]) return;
     const state = useGame.getState();
+    if(state.paradeView&&state.paradePaused)return;
+    body.current.visible=player||!state.joined||body.current.getWorldPosition(worldPosition).distanceTo(camera.position)>1.8;
+    if(!body.current.visible)return;
     const local = actor ?? { x: p[0], z: p[2] };
     if (actor && notNearby(local.x, local.z)) return;
     const now = performance.now();
     const t = clock.elapsedTime + local.x * .3;
-    const celebrating = environment.celebration > .03 || !!state.surprise && now-state.surprise.started>4600;
+    const celebrating = state.paradeView || environment.celebration > .03 || !!state.surprise && now-state.surprise.started>4600;
     const waveFromHorn = now - state.horn < 1400 && state.horn > 0 && Math.hypot(local.x-state.hornX,local.z-state.hornZ) < 10;
     const active = actor && (reactions.get(actor.id) ?? 0) > now;
     const gesture = active ? actor.gesture : waveFromHorn ? 'wave' : celebrating ? celebrationGesture : null;
@@ -130,7 +137,8 @@ export function Character({rabbit=false,c='#ff4865',skin='#ae6643',mode='idle',p
     const clap = gesture === 'clap' || (celebrating && isSeated);
     const chat = isSeated && !gesture;
 
-    const rawSpeed = player ? (liveView.speed ?? 0) : mode === 'walk' ? 2.8 : 0;
+    const isDrum = mode === 'drum';
+    const rawSpeed = player ? (liveView.speed ?? 0) : (mode === 'walk' || isDrum) ? 2.8 : 0;
     smoothSpeed.current = T.MathUtils.damp(smoothSpeed.current, rawSpeed, 12, dt);
     const walkAmt = Math.min(1, smoothSpeed.current / 4.4);
 
@@ -183,16 +191,30 @@ export function Character({rabbit=false,c='#ff4865',skin='#ae6643',mode='idle',p
     const left = arms.current[0], right = arms.current[1];
     if (!left || !right) return;
     const armSwing = stride * 0.65;
+    const drumL = isDrum ? -1.1 + Math.sin(t * 14) * .35 : 0;
+    const drumR = isDrum ? -1.1 - Math.sin(t * 14) * .35 : 0;
     left.rotation.set(
-      clap ? -1.15 : dance ? -.8 : armSwing,
-      clap ? -.63 : 0,
-      clap ? -.76+.42*Math.sin(t*13) : dance ? -.55+.5*Math.sin(t*11) : (-0.12 - walkAmt * 0.08)
+      clap ? -1.15 : isDrum ? drumL : dance ? -.8 : armSwing,
+      clap ? -.63 : isDrum ? .28 : 0,
+      clap ? -.76+.42*Math.sin(t*13) : isDrum ? -.18 : dance ? -.55+.5*Math.sin(t*11) : (-0.12 - walkAmt * 0.08)
     );
     right.rotation.set(
-      clap ? -1.15 : chat ? -.83-.58*Math.max(0,Math.sin(t*2.5)) : gesture === 'gift' ? -.93 : -armSwing,
-      clap ? .63 : 0,
-      clap ? .76-.42*Math.sin(t*13) : gesture === 'point' ? 1.48 : gesture === 'wave' ? 2+.42*Math.sin(t*13) : dance ? .77+.57*Math.sin(t*11) : (0.12 + walkAmt * 0.08 + (walkAmt < 0.05 ? .035*Math.sin(t*2.8) : 0))
+      clap ? -1.15 : isDrum ? drumR : chat ? -.83-.58*Math.max(0,Math.sin(t*2.5)) : gesture === 'gift' ? -.93 : -armSwing,
+      clap ? .63 : isDrum ? -.28 : 0,
+      clap ? .76-.42*Math.sin(t*13) : isDrum ? .18 : gesture === 'point' ? 1.48 : gesture === 'wave' ? 2+.42*Math.sin(t*13) : dance ? .77+.57*Math.sin(t*11) : (0.12 + walkAmt * 0.08 + (walkAmt < 0.05 ? .035*Math.sin(t*2.8) : 0))
     );
+    const eating=player&&isSeated&&state.dinnerEatingAt>0&&now-state.dinnerEatingAt<eatingDuration;
+    if(bite.current)bite.current.visible=eating;
+    right.position.y=left.position.y=.79+(isSeated?-.16:0);
+    if(eating){
+      const elapsed=(now-state.dinnerEatingAt)/1000;
+      const lift=state.reduced?.8:(1-Math.cos(elapsed*Math.PI*1.15))*.5;
+      left.rotation.set(-.55-lift*2.2,0,-.1+lift*.75);
+      left.position.y+=lift*.1;
+      right.rotation.set(-.45,0,.2);
+      body.current.rotation.x=.04*lift;
+      if(faceGroup.current)faceGroup.current.rotation.x=.08*lift;
+    }
   });
   const face = rabbit ? '#fff4dc' : skin;
   const shift = isSeated ? -.16 : 0;
@@ -253,6 +275,11 @@ export function Character({rabbit=false,c='#ff4865',skin='#ae6643',mode='idle',p
       {[-1,1].map((side,index)=><group key={side} ref={node=>{if(node)arms.current[index]=node;}} position={[side*.26,.79+shift,0]}>
         <Ball p={[side*.035,-.1,.01]} s={[.09,.15,.09]} c={c}/>
         <Ball p={[side*.055,-.23,.03]} s={[.078,.09,.08]} c={face}/>
+        {side===-1&&player&&isSeated&&<group ref={bite} visible={false}>
+          <Tube a={[-.055,-.23,.04]} b={[-.055,-.38,.04]} r={.014} c="#e0cba5"/>
+          <Ball p={[-.055,-.4,.04]} s={[.055,.03,.065]} c="#fff4dc"/>
+          <Ball p={[-.055,-.4,.07]} s={[.045,.03,.045]} c={dinnerMenu.find(meal=>meal.id===selectedDish)?.color??'#f7bf55'}/>
+        </group>}
         {side===1 && actor?.gesture==='gift'&&<group ref={offer} position={[.1,-.42,.08]} scale={.45} visible={false}><Balloon p={[0,-.58,0]} c="#ffd632"/></group>}
       </group>)}
     </group>
@@ -275,7 +302,29 @@ export function Cake({large=false,candles=true,c='#ff73bb',topper=true}:{large?:
   </group>;
 }
 export function Tree({c='#58cd45',p=[0,0,0],size=1}:{c?:string;p?:P;size?:number}) {
-  return <group position={p} scale={size}><Disc p={[0,1.02,0]} top={0.13} base={0.24} h={2.05} c="#986147"/>
+  const tree=useRef<T.Group>(null);
+  const center=useMemo(()=>new T.Vector3(),[]);
+  const leaves=useRef<T.MeshStandardMaterial[]>([]);
+  useEffect(()=>{
+    tree.current?.traverse(object=>{
+      if(object instanceof T.Mesh && object.material instanceof T.MeshStandardMaterial){
+        object.material.transparent=true;
+        leaves.current.push(object.material);
+      }
+    });
+    return ()=>{leaves.current=[];};
+  },[]);
+  useFrame(({camera},dt)=>{
+    if(!tree.current)return;
+    for(let ancestor:T.Object3D=tree.current;ancestor;ancestor=ancestor.parent){if(!ancestor.visible)return;}
+    tree.current.getWorldPosition(center);
+    center.y+=size*1.8;
+    const distance=center.distanceTo(camera.position);
+    if(distance>5 && leaves.current[0]?.opacity===1)return;
+    const opacity=T.MathUtils.smoothstep(distance,.7,2.7)*.84+.16;
+    leaves.current.forEach(material=>{material.opacity=T.MathUtils.damp(material.opacity,opacity,10,dt);});
+  });
+  return <group ref={tree} position={p} scale={size}><Disc p={[0,1.02,0]} top={0.13} base={0.24} h={2.05} c="#986147"/>
     <Ball p={[0,2.35,0]} s={[0.91,1.06,0.82]} c={c}/><Ball p={[-0.59,2.1,0.17]} s={[0.58,0.65,0.53]} c={c}/><Ball p={[0.57,2.2,0.03]} s={[0.61,0.69,0.58]} c={c}/>
     {[-1,0,1].map(i=><Ball key={i} p={[i*0.43,2.55-0.3*Math.abs(i),0.66]} s={[0.12,0.14,0.11]} c="#ffd632"/>)}
   </group>;

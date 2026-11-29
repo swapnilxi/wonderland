@@ -11,7 +11,7 @@ const nearHorn = (actor: Actor, now: number) => {
   return horn > 0 && now - horn < 1500 && Math.hypot(actor.x - hornX, actor.z - hornZ) < 12;
 };
 
-function Animal({ index, activate }: { index: number; activate: (id: string) => void }) {
+export function Animal({ index, activate }: { index: number; activate: (id: string) => void }) {
   const animal = animals[index];
   const actor = animalActor(index);
   const model = useRef<T.Group>(null);
@@ -26,11 +26,12 @@ function Animal({ index, activate }: { index: number; activate: (id: string) => 
     const m = model.current;
     if (!m || (liveView.x-actor.x)**2+(liveView.z-actor.z)**2>46**2) return;
     const t = clock.elapsedTime + index;
+    if(useGame.getState().paradeView&&useGame.getState().paradePaused)return;
     const now = performance.now();
     const active = (reactions.get(actor.id) ?? 0) > now;
     const paradeAt=useGame.getState().paradeAt;
     const dancing = active || environment.celebration > .04 || nearHorn(actor, now) || paradeAt>0&&now-paradeAt<12000;
-    const follow = active && index === 0;
+    const follow = active && index !== 7;
     const tx = follow ? T.MathUtils.clamp(liveView.x, 10, 18) : actor.x + (index===1 ? Math.sin(t) * .66 : 0);
     const tz = follow ? T.MathUtils.clamp(liveView.z + .85, -1, 7) : actor.z;
     m.position.x = T.MathUtils.damp(m.position.x, tx, 3, dt);
@@ -77,6 +78,7 @@ export function Penguin({ index, activate, aroundPlaza=false, midnight=false }: 
     const worldX=aroundPlaza?actor.x+surprisePlaza.x:actor.x;
     const worldZ=aroundPlaza?actor.z+surprisePlaza.z:actor.z;
     if(!root||!body.current||!midnight&&(liveView.x-worldX)**2+(liveView.z-worldZ)**2>46**2)return;
+    if(useGame.getState().paradeView&&useGame.getState().paradePaused)return;
     const now = performance.now();
     const greeted = (reactions.get(actor.id) ?? 0) > now;
     const { audioOn, reduced, show, surprise, giftShow } = useGame.getState();

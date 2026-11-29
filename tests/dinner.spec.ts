@@ -1,0 +1,44 @@
+import {test,expect} from '@playwright/test';
+for(const viewport of [{width:390,height:844},{width:844,height:390}]){
+ test('dinner menu and eating animation can repeat and exit '+viewport.width,async({page})=>{
+  test.setTimeout(100000);
+  const faults:string[]=[];page.on('pageerror',e=>faults.push(e.message));
+  const button=(name:string)=>page.getByRole('button',{name,exact:true});
+  await page.setViewportSize(viewport);
+  await page.goto('/');
+  await button('Tap to open').tap();
+  await button('Enter Birthday Wonderland').tap();
+  await button('Map').tap();
+  await button('Route to Birthday Dinner').tap();
+  await button('Sit').tap();
+  const menu=page.getByRole('dialog',{name:'Birthday Dinner Menu'});
+  await expect(menu).toBeVisible();
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(await page.evaluate(()=>Date.now()+1000)));
+  await page.clock.runFor(300);
+  await page.screenshot({path:'/tmp/bw-dinner-menu-'+viewport.width+'.png'});
+  await page.getByRole('button',{name:/Margherita Pizza Golden crust/}).tap();
+  await page.clock.runFor(850);
+  await expect(menu).toHaveCount(0);
+  await expect(button('Eating…')).toBeDisabled();
+  await expect(page.locator('.joystick')).toHaveCount(0);
+  await page.screenshot({path:'/tmp/bw-dinner-eating-'+viewport.width+'.png'});
+  await page.clock.fastForward(6500);await page.clock.runFor(200);
+  await expect(button('Eat again')).toBeEnabled();
+  await button('Food menu').tap();
+  await page.clock.runFor(300);
+  await page.getByRole('button',{name:/Strawberry Sundae Strawberry/}).tap();
+  await page.clock.runFor(800);
+  await expect(button('Eating…')).toBeDisabled();
+  await button('Stand up').tap();
+  await expect(page.locator('.joystick')).toBeVisible();
+  await expect(button('Eating…')).toHaveCount(0);
+  await button('Sit').tap();
+  await expect(menu).toBeVisible();
+  await button('Close').tap();
+  await button('Toast').tap();
+  await expect(page.getByRole('status')).toHaveText('To Bhavna!');
+  await button('Stand up').tap();
+  expect(faults).toEqual([]);
+ });
+}

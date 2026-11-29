@@ -182,10 +182,10 @@ export function SurprisePlaza({activate}:{activate:(id:string)=>void}) {
         <Box p={[0,.17,0]} s={[4.99,.36,.63]} c={gold} r={.045}/>
       </group>
       <group ref={ribbon} position={[0,3.56,0]}><group scale={3.4}><Bow/></group></group>
-      <group ref={tag} position={[0,4.96,.58]}><Sign p={[0,0,0]} text="🎁 A Surprise for Bhavna|Tap to Open!" width={5.36} color="#87254d" font="bold 69px Georgia"/></group>
+      <group ref={tag} position={[0,4.96,.58]}><Sign p={[0,0,0]} text="🎁 Welcome to the Party!|A Surprise for You · Tap to Open" width={5.8} color="#87254d" font="bold 62px Georgia"/></group>
     </group>
     <group ref={greeting} position={[0,7.02,.12]} scale={0}>
-      <Sign p={[0,0,0]} text={'Happy Birthday|'+birthday.name+'!'} width={7.64} overlay={titleInFront} font="bold 79px Georgia" color="#a32f65" ink="#fff5cc"/>
+      <Sign p={[0,0,0]} text={'Welcome to '+birthday.name+'’s|Birthday Party! 🎁'} width={8.1} overlay={titleInFront} font="bold 72px Georgia" color="#a32f65" ink="#fff5cc"/>
       {[-1,1].map(side=><Glow key={side} p={[side*3.83,.05,.06]} r={.09}/>)}
     </group>
     <group ref={gifts} scale={0}>

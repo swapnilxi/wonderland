@@ -35,7 +35,7 @@ export function ParkGate({activate}:{activate:()=>void}) {
 const markers = [
   ['dinner','🍽  Dinner →',-4.3,6.1], ['gate','🎡  Birthday Park →',5.5,8.2], ['cake','🎂  Make a Wish →',3.8,-7],
   ['cinema','🎬  Movie Night →',-3.8,-16], ['garage','🚗  Toy Cars →',7.6,15], ['animals','🐧  Animal Friends →',9.2,5.1],
-  ['plaza','🎁  Bhavna’s Surprise →',30.4,9.7], ['plaza','🎁  Bhavna’s Surprise →',15.8,-10.9], ['plaza','🎁  Bhavna’s Surprise ←',53.9,9.7], ['castle','🏰  Castle →',65,-13], ['parade','🎉  Parade →',66.5,-4.8],
+  ['plaza','🎁  Mystery Gift ←',5.5,9.7], ['plaza','🎁  Bhavna’s Surprise ←',15.8,-10.9], ['plaza','🎁  Bhavna’s Surprise ←',32.2,9.7], ['castle','🏰  Castle →',65,-13], ['parade','🎉  Parade →',66.5,-4.8],
 ] as const;
 const chevron = new T.Shape();
 chevron.moveTo(0,.62);

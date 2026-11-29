@@ -5,6 +5,7 @@ import { people, dinnerSeat, dinnerTable } from './actors';
 import { Ball, Box, Cake, Character, Disc, Flower, Glow, Ring, Sign, Tube } from './models';
 import { dinnerTables } from './navigation';
 import { lastToast } from './effects';
+import { DinnerFood } from './food';
 import { useGame } from './state';
 
 function Chair({color, empty=false}:{color:string;empty?:boolean}) {
@@ -25,6 +26,8 @@ function Glass() {
 }
 
 export function Dinner({activate}:{activate:(id:string)=>void}) {
+  const dish=useGame(s=>s.dinnerDish);
+  const eating=useGame(s=>s.chairs&&!!s.dinnerEatingAt);
   const empty = useRef<T.Group>(null);
   const toast = useRef<T.Group>(null);
   const host = people.find(person=>person.id==='dinner-left')!;
@@ -44,7 +47,7 @@ export function Dinner({activate}:{activate:(id:string)=>void}) {
   return <>
     <mesh rotation={[-Math.PI/2,0,0]} position={[-15,.031,-16]}><circleGeometry args={[7.3,52]}/><meshStandardMaterial color="#f4bd96"/></mesh>
     <Sign text="Birthday Dinner" p={[-18.2,1.8,-11.25]} width={3.25}/>
-    {dinnerTables.map(({x,z}, i) => <group key={x} position={[x,0,z]}>
+    {dinnerTables.map(({x,z}, i) => <group key={x} position={[x,0,z]} onClick={event=>{if(i===0){event.stopPropagation();activate('dinner-food');}}}>
       <Disc p={[0,.51,0]} top={.17} base={.28} h={1.02} c="#b17a5c"/>
       <Disc p={[0,.9,0]} top={1.16} base={1.06} h={.32} c={i===0?'#ff6499':'#9f73e7'}/>
       <Disc p={[0,1.01,0]} top={1.2} h={.13} c="#fff5dd"/>
@@ -53,7 +56,7 @@ export function Dinner({activate}:{activate:(id:string)=>void}) {
       <Disc p={[-.49,1.096,.38]} top={.245} h={.03} c="#f2d2ac"/>
       <Disc p={[.48,1.096,.42]} top={.249} h={.03} c="#fff2dc"/>
       <group position={[-.13,1.08,-.42]}><Disc top={.07} h={.21} c="#9d72e4"/><Glow p={[0,.153,0]} r={.054} c="#ffe98f"/></group>
-      <group position={[.43,1.11,.37]} scale={.45} onClick={e=>{e.stopPropagation();activate('dinner-food');}}><Cake candles={false}/></group>
+      <group position={[.43,1.11,.37]} scale={i===0&&dish?1.2:.45} onClick={e=>{e.stopPropagation();activate('dinner-food');}}>{i===0&&dish?<DinnerFood dish={dish}/>:<Cake candles={false}/>}</group>
       <group position={[-.41,1.08,.11]} scale={.76} ref={i===0?toast:undefined} onClick={e=>{e.stopPropagation();activate('dinner-toast');}}><Glass/></group>
       <group position={[.52,1.08,-.35]} scale={.76} onClick={e=>{e.stopPropagation();activate('dinner-toast');}}><Glass/></group>
       {[-1,1].map(side=><group key={side} position={i===0?[side*.89,0,-1.18]:[side*1.47,0,-.31]} rotation={[0,i===0?Math.PI:-side*Math.PI/2,0]}><Chair color={side<0?'#f2aa60':'#f58fb5'}/></group>)}
@@ -62,6 +65,7 @@ export function Dinner({activate}:{activate:(id:string)=>void}) {
       <Chair color="#e94573"/>
       <group ref={empty} position={[0,1.24,0]} visible={false}><Sign text="↓" p={[0,0,0]} width={.82} color="#fff1be" ink="#9f2260" font="bold 69px system-ui"/></group>
     </group>
+    {eating&&<Character player mode="seated" p={[dinnerSeat.x,.33,dinnerSeat.z]} faced={Math.PI} c="#9365ef" skin="#c17a55"/>}
     {[host,guest].map((person,i)=><group key={person.id} onClick={e=>{e.stopPropagation();activate(person.id);}}>
       <Character actor={person} p={[person.x,.32,person.z]} faced={i===0?.18:-.18} c={person.color} skin={person.skin} mode="seated"/>
     </group>)}

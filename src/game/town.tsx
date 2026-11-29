@@ -8,12 +8,13 @@ import { SurprisePlaza } from './surprise-plaza';
 import { AnimalGarden } from './garden';
 import { Dinner } from './dinner';
 import { burst } from './effects';
-import { people } from './actors';
+import { people, reactions } from './actors';
+import { ParadeFireworks } from './parade';
 import { Cinema } from './cinema';
 import { Arch, Ball, Balloon, Box, Cake, Character, Disc, Flower, Glow, Ring, Sign, Tree, Tube, Vehicle } from './models';
-import { buildings, lap, roads } from './navigation';
+import { buildings, emptyCars, lap, roads } from './navigation';
 import { Ride } from './rides';
-import { car, environment, useGame } from './state';
+import { car, environment, paradeLive, useGame } from './state';
 
 const cream='#fff4dc', gold='#ffd632';
 const point=(i:number)=>birthday.colors[i%8];
@@ -103,17 +104,30 @@ function Flag({p,c}:{p:[number,number,number];c:string}){
 }
 const trafficRoute=new T.CurvePath<T.Vector3>();
 for(let i=0;i<lap.length;i++){const a=lap[i],b=lap[(i+1)%lap.length];trafficRoute.add(new T.LineCurve3(new T.Vector3(a[0],0,a[1]),new T.Vector3(b[0],0,b[1])));}
+const parkParadeRoute=new T.CurvePath<T.Vector3>();
+const parkParadeStops=[[62,-8],[62,-45],[90,-45],[90,10],[62,10]];
+for(let i=0;i<parkParadeStops.length;i++){
+ const a=parkParadeStops[i],b=parkParadeStops[(i+1)%parkParadeStops.length];
+ parkParadeRoute.add(new T.LineCurve3(new T.Vector3(a[0],0,a[1]),new T.Vector3(b[0],0,b[1])));
+}
 function Traffic({index,parade=false}:{index:number;parade?:boolean}){
   const g=useRef<T.Group>(null);
   const lastBurst=useRef(0);
+  const joined=useGame(s=>s.joined);
   useFrame(({clock})=>{
     if(!g.current)return;
-    const t=(clock.elapsedTime*(parade?.012:.018)+(parade?.18:index*.21))%1;
-    const p=trafficRoute.getPointAt(t), next=trafficRoute.getPointAt((t+.002)%1);
+    const game=useGame.getState();
+    const participating=parade&&game.joined;
+    const t=participating?((performance.now()-game.paradeAt)/1000*.013)%1:(clock.elapsedTime*(parade?.012:.018)+(parade?.18:index*.21))%1;
+    const route=participating?parkParadeRoute:trafficRoute;
+    const p=route.getPointAt(t), next=route.getPointAt((t+.002)%1);
     const heading=Math.atan2(p.x-next.x,p.z-next.z);
     g.current.position.set(p.x+Math.cos(heading)*(parade?.62:1.12),.035,p.z-Math.sin(heading)*(parade?.62:1.12));
     g.current.rotation.y=heading;
     if(parade){
+      paradeLive.x=g.current.position.x;
+      paradeLive.z=g.current.position.z;
+      paradeLive.yaw=heading;
       const now=performance.now();
       const at=useGame.getState().paradeAt;
       if(at>0&&now-at<11000&&now-lastBurst.current>650){
@@ -123,11 +137,18 @@ function Traffic({index,parade=false}:{index:number;parade?:boolean}){
     }
   });
   return <group ref={g}>{parade?<>
+    {joined&&<>
+      <ParadeFireworks/>
+      {[-1,1].flatMap(side=>[0,1,2].map(i=><group key={side+':'+i} position={[side*2,0,3+i*1.2]} scale={.7}>
+        <Character rabbit={i===1} mode="walk" c={side<0?'#39bdf8':'#ff73bb'}/>
+      </group>))}
+    </>}
     <Box p={[0,.42,0]} s={[2.62,.62,5.45]} c="#ff414d" r={.2}/>
     <group position={[0,.72,-.29]} scale={.61}><Cake large/></group>
     <Sign p={[0,1.08,2.77]} width={3} text={('Happy Birthday '+birthday.name).toUpperCase()}/>
-    <group position={[1,.76,1.24]} scale={.68}><Character rabbit c="#39bdf8"/></group>
-    <group position={[-1,.76,1.24]} scale={.68}><Character c="#9365ef"/></group>
+    <group position={[1,.76,1.24]} scale={.68}><Character faced={Math.PI} rabbit c="#39bdf8" mode="drum"/></group>
+    <group position={[-1,.76,1.24]} scale={.68}><Character faced={Math.PI} c="#9365ef" mode="drum"/></group>
+    <group position={[0,0,-3.4]} scale={.85}><Character faced={Math.PI} c="#ff5a7e" mode="drum"/></group>
     {[-1,1].map(i=><group key={i}><Balloon p={[i*1.22,1.04,-1.88]} c={i<0?gold:'#ff73bb'}/><Glow p={[i*1.26,.61,2.3]} c={gold}/></group>)}
   </>:<Vehicle npc index={index%6}/>}</group>;
 }
@@ -189,8 +210,28 @@ function StaticScenery({children}:{children:ReactNode}){
   return <><group ref={source}>{children}</group><group ref={merged}/></>;
 }
 
+function WelcomeGate(){
+  const doors=useRef<T.Group[]>([]);
+  const start=useRef(performance.now());
+  useFrame(()=>{
+    const t=T.MathUtils.smootherstep((performance.now()-start.current)/1900,0,1);
+    if(t<1) {reactions.set('welcome-0',performance.now()+1800);reactions.set('welcome-1',performance.now()+1800);}
+    doors.current.forEach((door,i)=>{door.rotation.y=(i?1:-1)*t*Math.PI*.5;});
+  });
+  return <group position={[0,0,21]}>
+    {[-1,1].map((side,i)=><group key={side} position={[side*3.2,0,0]}>
+      <Disc top={.2} h={2.6} p={[0,1.3,0]} c="#9365ef"/><Glow p={[0,2.7,0]} r={.24}/>
+      <group ref={node=>{if(node)doors.current[i]=node;}}>
+        {[.5,1,1.5,2,2.5,3].map(x=><Tube key={x} a={[-side*x,.2,0]} b={[-side*x,1.9,0]} r={.05} c="#ffd632"/>)}
+        <Tube a={[0,.5,0]} b={[-side*3.1,.5,0]} r={.08} c="#ffd632"/>
+      </group>
+      <Character p={[side*.9,0,-2]} c={side<0?'#39bdf8':'#ff73bb'} actor={{id:'welcome-'+i,name:'Welcome friend',x:side*4,z:19,kind:'person',gesture:'wave',phrase:'Welcome to Wonderland!'}}/>
+    </group>)}
+  </group>;
+}
+
 export function Town({activate}:{activate:(id:string)=>void}){
-  const st=useGame(s=>s.candles), cut=useGame(s=>s.cut), index=useGame(s=>s.vehicle);
+  const st=useGame(s=>s.candles), cut=useGame(s=>s.cut), index=useGame(s=>s.vehicle), pickedCars=useGame(s=>s.pickedCars);
   const vehicle=useRef<T.Group>(null), driver=useRef<T.Group>(null), headlights=useRef<T.SpotLight>(null);
   useFrame(()=>{
     if(vehicle.current){vehicle.current.visible=car.parked;vehicle.current.position.set(car.x,.02,car.z);vehicle.current.rotation.y=car.yaw;}
@@ -207,6 +248,7 @@ export function Town({activate}:{activate:(id:string)=>void}){
     </StaticScenery>
     {[0,62].map(x=><group key={x}><TrafficLight p={[x-4,0,6]}/>{Array.from({length:7},(_,i)=><mesh key={i} rotation={[-Math.PI/2,0,0]} position={[x-2.4+i*.8,.021,10]}><planeGeometry args={[.42,2.4]}/><meshBasicMaterial color={cream}/></mesh>)}</group>)}
     <group position={[0,0,3.8]}><Disc top={8} h={.04} c="#ffc497"/><Arch><Sign text={birthday.name+'’s Wonderland'} p={[-.24,3.63,.05]} width={5.1}/></Arch></group>
+    <WelcomeGate/>
     <ParkGate activate={()=>activate('gate')}/><AnimalGarden activate={activate}/><Wayfinding/>
     {people.filter(person=>!person.id.startsWith('dinner-')).map(person=><group key={person.id} onClick={event=>{event.stopPropagation();activate(person.id);}}>
       <Character actor={person} p={[person.x,0,person.z]} c={person.color} skin={person.skin}/>
@@ -217,9 +259,10 @@ export function Town({activate}:{activate:(id:string)=>void}){
     <group position={[10,0,15.3]}>
       <Sign p={[0,2.25,.3]} text="Toy Car Garage" width={3.8}/>
       <Box p={[0,.018,-2.6]} s={[8,.035,5]} c="#ffcc92"/>
-      <group position={[-2,.06,-1.8]} rotation={[0,.56,0]} onClick={e=>{e.stopPropagation();activate('garage');}}><Vehicle index={1}/></group>
-      <group position={[2,.06,-1.8]} rotation={[0,-.4,0]} onClick={e=>{e.stopPropagation();activate('garage');}}><Vehicle index={2}/></group>
     </group>
+    {emptyCars.filter(ec=>!pickedCars.includes(ec.id)).map(ec=><group key={ec.id} position={[ec.x,.04,ec.z]} rotation={[0,ec.yaw,0]} onClick={e=>{e.stopPropagation();activate('empty-car:'+ec.id);}}>
+      <Vehicle index={ec.vehicle}/>
+    </group>)}
     {buildings.map(([x,z],i)=><Hut key={i} x={x} z={z} index={i}/>)}
     <StaticScenery>{Array.from({length:40},(_,i)=>{
       const x=-32+(i*17.381)%126,z=i%2?-48.5:27.4;
