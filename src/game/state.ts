@@ -34,7 +34,7 @@ const baseSeconds = { DAY: birthday.duration.day, NIGHT: birthday.duration.night
 const nextPhase: Record<Phase, Phase> = { DAY: 'SUNSET', SUNSET: 'NIGHT', NIGHT: 'SUNRISE', SUNRISE: 'DAY' };
 const clockScale = Number(process.env.NEXT_PUBLIC_CLOCK_SCALE || 1);
 function phaseSeconds(phase: Phase) {
-  return baseSeconds[phase] * (clockScale > 0 ? clockScale : 1);
+  return (phase==='DAY'?birthday.duration.day:phase==='NIGHT'?birthday.duration.night:baseSeconds[phase]) * (clockScale > 0 ? clockScale : 1);
 }
 
 export const showTiming = { turn: 1350, hold: 10000, dissolve: 1050, restore: 1250 };
@@ -43,7 +43,7 @@ const sessionPhaseLight: Record<Phase, number> = { DAY: 0, SUNSET: 1, NIGHT: 1, 
 export type Game = {
   activity: ActivitySession | null;
   enterActivity: (kind: ActivityKind, settings: Partial<Game>) => boolean;
-  exitActivity: (kind: ActivityKind, position?: {x:number; z:number}) => boolean;
+  exitActivity: (kind: ActivityKind, position?: {x:number; z:number; yaw?:number; pitch?:number}) => boolean;
   surprise: SurpriseShow | null; surpriseOpened: boolean; giftView: boolean; giftShow: GiftShow | null;
   startSurprise: () => void; skipSurprise: () => void;
   show: SkyShow | null; skySeen: boolean; gateOpen: boolean;
@@ -52,12 +52,12 @@ export type Game = {
   paradePausedAt:number; paradePauseDuration:number; paradeAct:number; paradePaused:boolean; paradeDone:boolean; paradeSession:number; paradeEffect:number; paradeEffectKind:string;
   joined: boolean; paradeAt: number; paradeView: boolean; tour: boolean; destination: string; decorated: boolean;
   spawn: View; trip: number; snap: boolean; panel: string; ride: string; watching: boolean;
-  house: number | null; houseItemAt: number; houseCollected: string[];
+  house: number | null; houseOffer: string; houseItemAt: number; houseCollected: string[];
   phase: Phase; ends: number; span: number; lightFrom: number; found: string[];
   focus: string; near: string; notice: string; reduced: boolean; third: boolean;
   quality: keyof typeof birthday.graphics; audioOn: boolean;
   controlSide: 'left' | 'right'; oneThumbDrive: boolean;
-  rideSession: number; rideRunning: boolean; rideLaps: number; rideProgress: number; rideSpeed: number; rideSpin: number; cabin: number;
+  rideSession: number; rideRunning: boolean; rideLaps: number; rideProgress: number; rideSpeed: number; rideSpin: number; cabin: number; wheelView:-1|0|1;
   dinnerDish:DinnerDish|null; dinnerEatingAt:number;
   candles: boolean; cut: boolean; chairs: boolean; dinnerToasted: boolean; spin: number; horse: number; external: boolean;
   guiding: boolean; step: JourneyStop | null; progress: Progress;
@@ -73,7 +73,7 @@ export type Game = {
 };
 const exploreControls = {
   dinnerEatingAt:0, chairs: false, watching: false, driving: false, paradeView: false, ride: '', rideRunning: false, tour: false,
-  surprise: null, show: null, giftView: false, panel: '', external: false, house: null as number | null,
+  surprise: null, show: null, giftView: false, panel: '', external: false, house: null as number | null, houseOffer:'',
 };
 
 export const useGame = create<Game>((set, get) => ({
@@ -101,7 +101,8 @@ export const useGame = create<Game>((set, get) => ({
     Object.assign(liveView, spawn);
     const previous = session.suspended;
     set(s => ({...exploreControls, activity:previous, driving:previous?.kind === 'car',
-      chairs:previous?.kind === 'dinner', spawn, snap:false, trip:s.trip+1}));
+      chairs:previous?.kind === 'dinner', spawn, snap:kind==='house', trip:s.trip+1,
+      ...(kind==='house'?{notice:'Back outside — keep exploring!'}:{})}));
     return true;
   },
   surprise: null, surpriseOpened: false, giftView:false, giftShow: null,
@@ -120,10 +121,10 @@ export const useGame = create<Game>((set, get) => ({
   paradePausedAt:0,paradePauseDuration:0,paradeAct:0,paradePaused:false,paradeDone:false,paradeSession:0,paradeEffect:0,paradeEffectKind:'',
   joined: false, paradeAt: 0, paradeView: false, tour: false, destination: '', decorated: false,
   spawn: { ...liveView }, trip: 0, snap: true, panel: '', ride: '', watching: false,
-  house: null, houseItemAt: 0, houseCollected: [],
+  house: null, houseOffer:'', houseItemAt: 0, houseCollected: [],
   phase: 'DAY', ends: 0, span: phaseSeconds('DAY'), lightFrom: 0, found: [],
   focus: '', near: '', notice: '', reduced: false, third: true, quality: 'medium', audioOn: false, controlSide: 'left', oneThumbDrive: false,
-  rideSession: 0, rideRunning: false, rideLaps: 0, rideProgress: 0, rideSpeed: 0, rideSpin: 0, cabin: 5,
+  rideSession: 0, rideRunning: false, rideLaps: 0, rideProgress: 0, rideSpeed: 0, rideSpin: 0, cabin: 5, wheelView:0,
   dinnerDish:null,dinnerEatingAt:0,
   candles: true, cut: false, chairs: false, dinnerToasted: false, spin: 0, horse: 0, external: false,
   guiding: false, step: 'surprise', progress: {},
@@ -138,8 +139,8 @@ export const useGame = create<Game>((set, get) => ({
   discover: (id, message) => {
     const found = get().found;
     const updated = found.includes(id) ? found : [...found, id];
-    try { localStorage.setItem('bhavna-discoveries', JSON.stringify(updated)); } catch {}
-    set({ found: updated, notice: message });
+    try { localStorage.setItem('wonderlaand-discoveries', JSON.stringify(updated)); } catch {}
+    set({ found: updated, notice:message.replaceAll('{{name}}',()=>birthday.name) });
   },
   setPhase: (phase, seconds = phaseSeconds(phase)) => set({
     phase, span: seconds, ends: performance.now() + seconds * 1000, lightFrom: environment.darkness,

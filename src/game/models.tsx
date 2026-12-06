@@ -1,9 +1,9 @@
 import { useFrame } from '@react-three/fiber';
 import { RoundedBox } from '@react-three/drei';
-import { useMemo, useEffect, useRef, type ReactNode } from 'react';
+import { useMemo, useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import * as T from 'three';
 import { dinnerMenu, eatingDuration } from './meals';
-import { birthday, vehicles } from './config';
+import { birthday, birthdayText, vehicles } from './config';
 import { reactions, type Actor } from './actors';
 import { car, environment, liveView, useGame } from './state';
 
@@ -94,7 +94,7 @@ export function Speech({actor, y=1.98}:{actor:Actor;y?:number}) {
     bubble.current.scale.setScalar(Math.min(1,distance/3.85));
   }, 1.25);
   return <group ref={bubble} position={[0,y,0]} visible={false}>
-    <Sign text={actor.phrase} p={[0,0,0]} width={actor.phrase.length > 16 ? 1.9 : 1.5} color="#fff1de" ink="#683255" font="bold 50px system-ui"/>
+    <Sign text={birthdayText(actor.phrase)} p={[0,0,0]} width={actor.phrase.length > 16 ? 1.9 : 1.5} color="#fff1de" ink="#683255" font="bold 50px system-ui"/>
   </group>;
 }
 
@@ -104,7 +104,7 @@ export function Glow({p,c='#ffe1a0',r=0.13}:{p:P;c?:string;r?:number}) {
   return <mesh position={p} scale={r} geometry={lightGeometry}><meshBasicMaterial ref={light} color={c} transparent/></mesh>;
 }
 
-export function Character({rabbit=false,c='#ff4865',skin='#ae6643',mode='idle',p=[0,0,0], actor, faced=0, celebrationGesture='dance', player=false}:{rabbit?:boolean;c?:string;skin?:string;mode?:string;p?:P;actor?:Actor;faced?:number;celebrationGesture?:'dance'|'clap';player?:boolean}) {
+export function Character({rabbit=false,c='#ff4865',skin='#ae6643',hairColor,accessory='none',mode='idle',p=[0,0,0], actor, faced=0, celebrationGesture='dance', player=false,walkSpeed}:{rabbit?:boolean;c?:string;skin?:string;hairColor?:string;accessory?:'none'|'cap'|'crown';mode?:string;p?:P;actor?:Actor;faced?:number;celebrationGesture?:'dance'|'clap';player?:boolean;walkSpeed?:RefObject<number>}) {
   const body = useRef<T.Group>(null);
   const arms = useRef<T.Group[]>([]);
   const legs = useRef<T.Group[]>([]);
@@ -138,7 +138,7 @@ export function Character({rabbit=false,c='#ff4865',skin='#ae6643',mode='idle',p
     const chat = isSeated && !gesture;
 
     const isDrum = mode === 'drum';
-    const rawSpeed = player ? (liveView.speed ?? 0) : (mode === 'walk' || isDrum) ? 2.8 : 0;
+    const rawSpeed = player ? (walkSpeed?.current ?? liveView.speed ?? 0) : (mode === 'walk' || isDrum) ? 2.8 : 0;
     smoothSpeed.current = T.MathUtils.damp(smoothSpeed.current, rawSpeed, 12, dt);
     const walkAmt = Math.min(1, smoothSpeed.current / 4.4);
 
@@ -218,7 +218,7 @@ export function Character({rabbit=false,c='#ff4865',skin='#ae6643',mode='idle',p
   });
   const face = rabbit ? '#fff4dc' : skin;
   const shift = isSeated ? -.16 : 0;
-  const hair = player ? '#4f2839' : '#4c273a';
+  const hair = hairColor || (player ? '#4f2839' : '#4c273a');
   const pants = player ? '#3b325e' : c;
   return <group position={p} rotation={[0,faced,0]}>
     <group ref={body}>
@@ -259,6 +259,8 @@ export function Character({rabbit=false,c='#ff4865',skin='#ae6643',mode='idle',p
             <Ball p={[0,0,0]} s={[.13,.13,.13]} c={hair}/>
             <Disc p={[0,.04,.07]} top={.085} base={.085} h={.04} c="#ffd56b" n={12}/>
           </group>}
+          {accessory==='cap'&&<><Disc p={[0,1.59,.01]} top={.29} base={.31} h={.14} c={c} n={14}/><Box p={[0,1.52,.25]} s={[.35,.035,.16]} c={c} r={.02}/></>}
+          {accessory==='crown'&&<><Disc p={[0,1.61,.01]} top={.25} base={.25} h={.16} c="#ffd56b" n={12}/><Ball p={[0,1.73,.01]} s={[.065,.07,.065]} c="#ff739a"/></>}
         </>}
         {[-1,1].map(i=><group key={i}>
           <Ball p={[i*.115,1.25,.275]} s={[.046,.058,.026]} c="#2f2042"/>

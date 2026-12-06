@@ -1,3 +1,4 @@
+import {worldStyles,type WorldStyle} from './explore-worlds';
 export type WonderlandSettings = {
   name:string;
   event:string;
@@ -12,12 +13,14 @@ export type WonderlandSettings = {
   nightSeconds:number;
   movieTitle:string;
   movieUrl:string;
+  worldStyle:WorldStyle;
 };
 export const defaultSettings:WonderlandSettings = {
-  name:'Bhavna',event:'Birthday Dinner',date:'29 November',time:'7 PM Onwards',
+  name:'Swapnil',event:'Birthday Dinner',date:'29 November',time:'7 PM Onwards',
   welcomeMessage:'Your golden ticket',finaleMessage:'May your world always be filled with magic.',
   musicEnabled:true,musicVolume:.55,graphics:'auto',daySeconds:300,nightSeconds:300,
   movieTitle:'The Birthday Post',movieUrl:'/videos/birthday-post.mp4',
+  worldStyle:'toy',
 };
 
 export function validateSettings(input:unknown):WonderlandSettings {
@@ -48,5 +51,6 @@ export function validateSettings(input:unknown):WonderlandSettings {
     graphics:values.graphics as WonderlandSettings['graphics'],
     daySeconds:number('daySeconds',30,3600),nightSeconds:number('nightSeconds',30,3600),
     movieTitle:text('movieTitle',100),movieUrl,
+    worldStyle:worldStyles.includes(values.worldStyle as WorldStyle)?values.worldStyle as WorldStyle:'toy',
   };
 }

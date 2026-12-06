@@ -1,3 +1,4 @@
+import { birthday } from './config';
 import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
 import * as T from 'three';
@@ -69,7 +70,7 @@ function Act({index}:{index:number}){
   </group>)}
   <Crown/>
   {[-.75,.75].map((x,i)=><Character key={'rider-'+i} p={[x,.68,0]} faced={Math.PI/2} c={i===0?'#ff73bb':'#39bdf8'} celebrationGesture="dance"/>)}
-  <Sign text="Happy Birthday, Bhavna!" p={[0,1.25,1.45]} width={4.8}/>
+  <Sign text={'Happy Birthday, '+birthday.name+'!'} p={[0,1.25,1.45]} width={4.8}/>
   {/* Front Drumline (4 drummers marching forward along +X) */}
   {[-1.3,-.45,.45,1.3].map((z,i)=><group key={'drum-'+i} position={[3.6+(i%2)*.55,0,z]}>
    <Character mode="drum" faced={Math.PI/2} c={['#ff5a7e','#39bdf8','#ffd632','#9365ef'][i]} skin={i%2?'#dd986f':'#ae6643'}/>
@@ -96,7 +97,7 @@ function Act({index}:{index:number}){
  if(index===3)return <><group position={[-1.7,0,0]}><Creature/></group><group position={[1.7,0,0]}><Creature unicorn/></group>{[-1,1].map(x=><group key={x} position={[x*2.6,2.6,-1]} scale={.5}><Character c="#ff73bb"/><Ball s={[.9,.6,.1]} c="#addefb"/></group>)}</>;
  if(index===4)return <>{[0,1,2,3].map(i=><group key={i} position={[(i-1.5)*1.6,0,0]}><Box p={[0,.25,0]} s={[1.3,.45,1.4]} c={['#ff73bb','#39bdf8','#ffd632','#9365ef'][i]}/><group position={[0,.5,0]} scale={.65}><group position={[-animals[[2,3,0,1][i]].x,0,-animals[[2,3,0,1][i]].z]}><Animal index={[2,3,0,1][i]} activate={()=>paradeReaction()}/></group></group></group>)}</>;
  if(index===5)return <>{[0,1,2].map(i=><group key={i} position={[(i-1)*2.5,0,0]} scale={.65} rotation={[0,Math.PI/2,0]}><Vehicle index={i+1}/></group>)}</>;
- return <><Box p={[0,.35,0]} s={[6,.6,3.4]} c="#9365ef"/><group position={[0,.7,0]}><Cake large/></group><Sign text="Happy Birthday, Bhavna!" p={[0,4.2,0]} width={6}/></>;
+ return <><Box p={[0,.35,0]} s={[6,.6,3.4]} c="#9365ef"/><group position={[0,.7,0]}><Cake large/></group><Sign text={'Happy Birthday, '+birthday.name+'!'} p={[0,4.2,0]} width={6}/></>;
 }
 export function ParadeFireworks(){
  const particles=useRef<T.InstancedMesh>(null);
@@ -226,7 +227,7 @@ export function GrandParade(){
    </group>)}
    {[-16,-8,8,16].map(x=><Tree key={x} p={[x,0,side*10]} size={.85}/>)}
   </group>)}
-  {[-18,18].map(x=><group key={x} position={[x,0,-2]}><Box p={[0,2,-6]} s={[4,4,3]} c="#ff93bd"/><Sign text="Bhavna’s Birthday" p={[0,4.6,-4.4]} width={5}/></group>)}
+  {[-18,18].map(x=><group key={x} position={[x,0,-2]}><Box p={[0,2,-6]} s={[4,4,3]} c="#ff93bd"/><Sign text={birthday.name+'’s Birthday'} p={[0,4.6,-4.4]} width={5}/></group>)}
   {act===7&&<group position={[0,0,-3.2]}>
     {[-4,-2,2,4].map((x,i)=><Character key={x} p={[x,0,0]} c={i%2?'#ff73bb':'#39bdf8'}/>)}
     <group position={[-5,0,1]} scale={.6}><Creature/></group>

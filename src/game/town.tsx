@@ -248,7 +248,16 @@ function WelcomeGate(){
   </group>;
 }
 
-export function Town({activate}:{activate:(id:string)=>void}){
+function ExplorePortal({x,activate}:{x:number;activate:()=>void}){
+  return <group position={[x,0,16]} onClick={event=>{event.stopPropagation();activate();}}>
+    <Disc top={3.3} h={.12} c="#2c7084" p={[0,.05,0]}/>
+    <Arch/><Sign p={[0,3.55,.15]} text="Explore Worlds" width={3.9} color="#fff0ce" ink="#36556c"/>
+    <mesh position={[0,1.6,0]}><planeGeometry args={[4.5,3.4]}/><meshBasicMaterial color="#79d1c9" transparent opacity={.48} side={T.DoubleSide}/></mesh>
+    {[-1,1].map(side=><Glow key={side} p={[side*2.7,2.7,.25]} r={.22} c="#fff2b6"/>)}
+  </group>;
+}
+
+export function Town({activate,parkOnly=false}:{activate:(id:string)=>void;parkOnly?:boolean}){
   const st=useGame(s=>s.candles), cut=useGame(s=>s.cut), index=useGame(s=>s.vehicle), pickedCars=useGame(s=>s.pickedCars);
   const vehicle=useRef<T.Group>(null), driver=useRef<T.Group>(null), headlights=useRef<T.SpotLight>(null);
   useFrame(()=>{
@@ -264,54 +273,54 @@ export function Town({activate}:{activate:(id:string)=>void}){
       {Array.from({length:Math.floor(Math.max(w,d)/5)},(_,j)=><mesh key={j} rotation={[-Math.PI/2,0,0]} position={[w>d?x-w/2+2+j*5:x,.018,w>d?z:z-d/2+2+j*5]}><planeGeometry args={w>d?[1.7,.095]:[.095,1.7]}/><meshBasicMaterial color="#ffe0a2"/></mesh>)}
     </group>)}
     </StaticScenery>
-    {[0,62].map(x=><group key={x}><TrafficLight p={[x-4,0,6]}/>{Array.from({length:7},(_,i)=><mesh key={i} rotation={[-Math.PI/2,0,0]} position={[x-2.4+i*.8,.021,10]}><planeGeometry args={[.42,2.4]}/><meshBasicMaterial color={cream}/></mesh>)}</group>)}
-    <group position={[0,0,3.8]}><Disc top={8} h={.04} c="#ffc497"/><Arch><Sign text={birthday.name+'’s Wonderland'} p={[-.24,3.63,.05]} width={5.1}/></Arch></group>
-    <WelcomeGate/>
-    <ParkGate activate={()=>activate('gate')}/><AnimalGarden activate={activate}/><Wayfinding/>
-    {people.filter(person=>!person.id.startsWith('dinner-')).map(person=><group key={person.id} onClick={event=>{event.stopPropagation();activate(person.id);}}>
+    {(!parkOnly?[0,62]:[62]).map(x=><group key={x}><TrafficLight p={[x-4,0,6]}/>{Array.from({length:7},(_,i)=><mesh key={i} rotation={[-Math.PI/2,0,0]} position={[x-2.4+i*.8,.021,10]}><planeGeometry args={[.42,2.4]}/><meshBasicMaterial color={cream}/></mesh>)}</group>)}
+    {!parkOnly&&<><group position={[0,0,3.8]}><Disc top={8} h={.04} c="#ffc497"/><Arch><Sign text={birthday.name+'’s Wonderland'} p={[-.24,4.25,.05]} width={5.1}/></Arch></group><WelcomeGate/><ExplorePortal x={-9} activate={()=>activate('explore-worlds')}/></>}
+    <ExplorePortal x={53} activate={()=>activate('explore-worlds')}/>
+    <ParkGate activate={()=>activate('gate')}/>{!parkOnly&&<AnimalGarden activate={activate}/>}<Wayfinding/>
+    {people.filter(person=>!person.id.startsWith('dinner-')&&(!parkOnly||person.x>31)).map(person=><group key={person.id} onClick={event=>{event.stopPropagation();activate(person.id);}}>
       <Character actor={person} p={[person.x,0,person.z]} c={person.color} skin={person.skin}/>
     </group>)}
-    <group position={[31,0,10]} rotation={[0,Math.PI/2,0]}><Arch/><Sign p={[-1,3.58,0]} width={3.92} text="Rainbow Boulevard"/>
-      {[-1,1].map(side=><Box key={side} p={[side*3.16,.44,0]} s={[.2,.78,8]} c="#fff4dc"/>)}</group>
-    {[32,35,38].map(x=><group key={x} position={[x,0,22]} rotation={[0,Math.PI/2,0]}><Arch/></group>)}
-    <group position={[10,0,15.3]}>
+    {!parkOnly&&<group position={[31,0,10]} rotation={[0,Math.PI/2,0]}><Arch/><Sign p={[-1,3.58,0]} width={3.92} text="Rainbow Boulevard"/>
+      {[-1,1].map(side=><Box key={side} p={[side*3.16,.44,0]} s={[.2,.78,8]} c="#fff4dc"/>)}</group>}
+    {!parkOnly&&[32,35,38].map(x=><group key={x} position={[x,0,22]} rotation={[0,Math.PI/2,0]}><Arch/></group>)}
+    {!parkOnly&&<group position={[10,0,15.3]}>
       <Sign p={[0,2.25,.3]} text="Toy Car Garage" width={3.8}/>
       <Box p={[0,.018,-2.6]} s={[8,.035,5]} c="#ffcc92"/>
-    </group>
-    {emptyCars.filter(ec=>!pickedCars.includes(ec.id)).map(ec=><group key={ec.id} position={[ec.x,.04,ec.z]} rotation={[0,ec.yaw,0]} onClick={e=>{e.stopPropagation();activate('empty-car:'+ec.id);}}>
+    </group>}
+    {emptyCars.filter(ec=>!pickedCars.includes(ec.id)&&(!parkOnly||ec.x>31)).map(ec=><group key={ec.id} position={[ec.x,.04,ec.z]} rotation={[0,ec.yaw,0]} onClick={e=>{e.stopPropagation();activate('empty-car:'+ec.id);}}>
       <Vehicle index={ec.vehicle}/>
     </group>)}
-    {buildings.map(([x,z],i)=><Hut key={i} x={x} z={z} index={i} activate={activate}/>)}
+    {buildings.map(([x,z],i)=>!parkOnly||x>31?<Hut key={i} x={x} z={z} index={i} activate={activate}/>:null)}
     <HouseInterior activate={activate}/>
     <StaticScenery>{Array.from({length:40},(_,i)=>{
       const x=-32+(i*17.381)%126,z=i%2?-48.5:27.4;
-      return <Tree key={i} p={[x,0,z]} c={i%4===0?'#ff73bb':i%3===0?'#86d044':'#39b96a'} size={.73+(i%5)*.12}/>;
+      return parkOnly&&x<31?null:<Tree key={i} p={[x,0,z]} c={i%4===0?'#ff73bb':i%3===0?'#86d044':'#39b96a'} size={.73+(i%5)*.12}/>;
     })}
     </StaticScenery>
-    {Array.from({length:35},(_,i)=><group key={i} position={[i===8?-3.82:-30+i*3.55,0,i%2?6.47:14.32]}>
+    {Array.from({length:35},(_,i)=>parkOnly&&(-30+i*3.55)<31?null:<group key={i} position={[i===8?-3.82:-30+i*3.55,0,i%2?6.47:14.32]}>
       <Tube a={[0,0,0]} b={[0,2.34,0]} r={.055} c="#975e62"/><Glow p={[0,2.43,0]} r={.17}/>
       {i%2===0&&<Tree p={[0,0,1.9]} size={.67} c={i%4===0?'#ff83ac':'#4cc265'}/>}
     </group>)}
     {Array.from({length:14},(_,i)=><Balloon key={i} p={[32+(i*3.213)%14,i%4,14+(i%3)*2]} c={point(i)} size={1+i%3*.31}/>)}
-    <StaticScenery>
+    {!parkOnly&&<StaticScenery>
       {[-1,1].flatMap(side=>Array.from({length:8},(_,i)=><group key={side+':'+i} position={[side*(3.4+(i%2)*.48),0,12-i*1.13]}>
         <Disc top={.42} h={.15} c="#eaa569"/><group scale={.67}><Flower c={point(i+3)}/></group>
       </group>))}
       {[-1,1].map(side=><group key={side}><Tree p={[side*5.1,0,7]} c={side<0?'#ff73bb':'#58cd45'} size={1.27}/><Tree p={[side*5.7,0,1]} c={side<0?'#58cd45':'#9365ef'} size={1.15}/></group>)}
-    </StaticScenery>
-    <Lake/><SurprisePlaza activate={activate}/><Dinner activate={activate}/><Castle/>
-    <group position={[15,0,-16]}>
+    </StaticScenery>}
+    {!parkOnly&&<><Lake/><SurprisePlaza activate={activate}/><Dinner activate={activate}/></>}<Castle/>
+    {!parkOnly&&<group position={[15,0,-16]}>
       <Disc top={3.45} h={.27} c="#ffd632"/><Disc p={[0,.16,0]} top={3.21} h={.16} c="#ffb7d3"/>
       <group position={[cut?-.22:0,.23,0]} rotation={[0,cut?.22:0,0]} onClick={e=>{e.stopPropagation();activate('cake');}}><Cake large candles={st}/></group>
       {cut&&<group position={[2.47,.3,0]}><Cake candles={false}/></group>}
       <Sign p={[2.7,1.35,2.84]} text="Cake Pavilion" width={2.75}/>
-    </group>
-    <Cinema open={()=>activate('cinema')}/>
+    </group>}
+    {!parkOnly&&<Cinema open={()=>activate('cinema')}/>}
     {places.filter(p=>rides.includes(p.id)).map(p=><Ride key={p.id} p={p} activate={()=>activate(p.id)}/>)}
-    {discoveries.map(d=><DiscoveryModel key={d.id} d={d} activate={activate}/>)}
-    {places.filter(p=>['balloons','parade','shops','boulevard'].includes(p.id)).map(p=><group key={p.id} position={[p.x,0,p.z]}><Sign p={[0,2.45,1.3]} width={4.5} text={p.name}/><Disc top={1.19} h={.12} c="#ffc98e"/><Glow p={[0,.22,0]} r={.16}/></group>)}
-    {[0,1,3].map(i=><Traffic key={i} index={i}/>)}<Traffic index={0} parade/>
-    {Array.from({length:6},(_,i)=><Pedestrian key={i} index={i}/>)}
+    {discoveries.filter(d=>!parkOnly||d.world==='park').map(d=><DiscoveryModel key={d.id} d={d} activate={activate}/>)}
+    {places.filter(p=>['balloons','parade','shops','boulevard'].includes(p.id)&&(!parkOnly||p.world==='park')).map(p=><group key={p.id} position={[p.x,0,p.z]}><Sign p={[0,2.45,1.3]} width={4.5} text={p.name}/><Disc top={1.19} h={.12} c="#ffc98e"/><Glow p={[0,.22,0]} r={.16}/></group>)}
+    {(!parkOnly?[0,1,3]:[3]).map(i=><Traffic key={i} index={i}/>)}<Traffic index={0} parade/>
+    {!parkOnly&&Array.from({length:6},(_,i)=><Pedestrian key={i} index={i}/>)}
     <group ref={vehicle} visible={false}>
       <group onClick={e=>{e.stopPropagation();activate('parked-car');}}><Vehicle index={index} active/></group>
       <group ref={driver} scale={.65} rotation={[0,Math.PI,0]}><Character mode="seated" c="#9365ef" skin="#c17a55"/></group>

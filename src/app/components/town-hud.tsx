@@ -1,6 +1,9 @@
+import { AdventurePocket } from './adventure-ui';
+import { birthdayText } from '../../game/config';
+import { useMultiplayer } from '../../game/multiplayer';
 import { contextualAction, secondaryAction } from '../../game/actions';
 import { journeyStop, journeyStops, journeyTotal } from '../../game/journey';
-import { placeById, travelTo, visitJourney, type Point } from '../../game/navigation';
+import { houseDoor, placeById, travelTo, visitJourney, type Point } from '../../game/navigation';
 import type { Game } from '../../game/state';
 import { RidePanel } from './ride-panel';
 import { HousePanel } from './house-panel';
@@ -13,9 +16,11 @@ type Props = {
   state: Game; location: string; compass: Compass;
   activate: (id:string)=>void; audio: ()=>void; menu: (id:string)=>void;
   openCars: ()=>void; leaveCar: ()=>void; horn: ()=>void; stand: ()=>void; leaveRide: ()=>void; watchParade: ()=>void;
+  exploreWorlds:()=>void;
+  parkOnly?:boolean;
 };
 
-export function TownHud({state,location,compass,activate,audio,menu,openCars,leaveCar,horn,stand,leaveRide,watchParade}:Props) {
+export function TownHud({state,location,compass,activate,audio,menu,openCars,leaveCar,horn,stand,leaveRide,watchParade,exploreWorlds,parkOnly}:Props) {
   if(state.show||state.surprise||state.giftView||state.watching||state.paradeView)return null;
   const stop=journeyStop(state.step);
   const progress=Object.keys(state.progress).length;
@@ -27,24 +32,32 @@ export function TownHud({state,location,compass,activate,audio,menu,openCars,lea
   const modal=!!state.panel;
   const cueMovement=!state.chairs&&((!state.driving&&!state.walked)||(state.driving&&state.oneThumbDrive&&!state.drove));
   const cueGuide=false;
+  const partySlug=useMultiplayer(s=>s.partySlug);
+  const partyCount=useMultiplayer(s=>s.players.length);
 
   return <div className="town-hud" data-activity={state.activity?.kind} inert={modal} data-control-side={state.controlSide} data-reduced={state.reduced}>
     <header className="hud-top">
-      <div className="location" title={location}><Icon name="pin"/><span><small>Wonderland</small>{location}</span></div>
+      <div className="location" title={location}><Icon name="pin"/><span><small>{partySlug?`Party · ${Math.max(1,partyCount)} online`:'Wonderland'}</small>{location}</span></div>
       <nav className="top-tools" aria-label="Town controls">
+        {parkOnly&&<a className="world-gate-shortcut" href="/birthday">Birthday world</a>}
+        <button type="button" className="world-gate-shortcut" aria-label="Explore worlds" onClick={exploreWorlds}><Icon name="gate"/><span>Explore worlds</span></button>
         <IconButton name="map" className="tool-map" label="Map" onClick={()=>menu('map')}/>
         <IconButton name={state.audioOn?'sound':'mute'} className="tool-music" label={state.audioOn?'Mute town audio':'Enable town audio'} onClick={audio}/>
         <IconButton name="menu" className="tool-menu" label="Open town menu" onClick={()=>menu('town')}/>
       </nav>
     </header>
+    <AdventurePocket/>
     <div className="hud-tools">
+      {partySlug&&!modal&&<button type="button" className="drive-shortcut" aria-label="Open party wishlist" onClick={()=>menu('wishlist')}>
+        <span aria-hidden="true">🎁</span><span>Wishlist</span>
+      </button>}
       {!state.driving&&!state.ride&&state.house===null&&!modal&&state.near!=='parade'&&<button type="button" className="parade-watch-btn" aria-label="Start Parade" onClick={watchParade}>
         <Icon name="parade"/><span>Start Parade</span>
       </button>}
       {!state.driving&&state.house===null&&!modal&&<button className="drive-shortcut" aria-label="Toy cars" onClick={openCars}>
         <Icon name="car"/><span>Drive</span>
       </button>}
-      <div className="guide-corner" data-driving={state.driving||undefined}>
+      {!parkOnly&&<div className="guide-corner" data-driving={state.driving||undefined}>
       <button type="button" className="guide-chip" aria-label={showStep?'Journey guide: '+label+', stop '+ordinal+' of '+journeyTotal:state.destination?'Journey guide: '+label:'Journey guide'} onClick={()=>{
         if(state.destination){const place=placeById.get(state.destination);if(place)travelTo(place);}
         else if(showStep)visitJourney(stop.id);
@@ -60,10 +73,10 @@ export function TownHud({state,location,compass,activate,audio,menu,openCars,lea
       </button>
       <IconButton name="compass" label="Journey options" onClick={()=>menu('journey')}/>
       {state.guiding&&stop&&<IconButton className="guide-skip" name="skip" label="Skip activity" onClick={state.skipStop}/>}
-      </div>
+      </div>}
     </div>
     {!modal&&state.ride&&<RidePanel state={state} options={()=>menu('ride-options')} exit={leaveRide}/>}
-    {!modal&&state.house!==null&&<HousePanel state={state} activate={activate} exit={()=>state.exitActivity('house')}/>}
+    {!modal&&state.house!==null&&<HousePanel state={state} activate={activate} exit={()=>{const door=houseDoor(state.house!);state.exitActivity('house',{x:door.x,z:door.z+1.15,yaw:Math.PI,pitch:-.08});}}/>}
     {!modal&&!state.ride&&state.house===null&&<div className="controls">
       {!state.chairs&&!state.ride&&<Joystick key={state.driving?'drive':'walk'} driving={state.driving} oneThumb={state.oneThumbDrive} cue={cueMovement}/>}
       <div className="control-right">
@@ -85,6 +98,16 @@ export function TownHud({state,location,compass,activate,audio,menu,openCars,lea
         <LookPad/>
       </div>
     </div>}
-    {!modal&&state.notice&&<div className="notice" role="status">{state.notice}</div>}
+    {!modal&&state.notice&&<div className="notice" role="status">{birthdayText(state.notice)}</div>}
+    <PartyBadge/>
+  </div>;
+}
+
+function PartyBadge(){
+  const partySlug=useMultiplayer(s=>s.partySlug);
+  const count=useMultiplayer(s=>s.players.length);
+  if(!partySlug)return null;
+  return <div style={{position:'fixed',top:'12px',left:'50%',transform:'translateX(-50%)',zIndex:20,background:'rgba(255,244,220,.92)',color:'#683255',padding:'4px 12px',borderRadius:'999px',fontSize:'.8rem',fontWeight:600,boxShadow:'0 2px 10px rgba(0,0,0,.15)',pointerEvents:'none'}}>
+    👥 {count||1} in party
   </div>;
 }

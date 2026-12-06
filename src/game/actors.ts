@@ -15,8 +15,8 @@ export const people: Actor[] = [
   { id: 'vendor', name: 'Balloon maker', x: -7.1, z: 8.3, phrase: 'A balloon for you!', kind: 'person', gesture: 'gift', color: '#39bdf8', skin: '#e09b75' },
   { id: 'greeter', name: 'Park greeter', x: 65.7, z: 6, phrase: 'Come on in!', kind: 'person', gesture: 'wave', color: '#9365ef', skin: '#a86c51' },
   { id: 'dancer', name: 'Parade dancer', x: 65.5, z: -6.7, phrase: 'Let’s dance!', kind: 'person', gesture: 'dance', color: '#ff943d', skin: '#855041' },
-  { id: 'dinner-left', name: 'Dinner guest', x: dinnerTable.x - .89, z: dinnerTable.z - 1.18, phrase: 'Happy birthday, Bhavna!', kind: 'person', gesture: 'wave', color: '#ef4983', skin: '#b87452' },
-  { id: 'dinner-right', name: 'Dinner guest', x: dinnerTable.x + .89, z: dinnerTable.z - 1.18, phrase: 'Here’s to Bhavna!', kind: 'person', gesture: 'clap', color: '#438fe4', skin: '#db9872' },
+  { id: 'dinner-left', name: 'Dinner guest', x: dinnerTable.x - .89, z: dinnerTable.z - 1.18, phrase: 'Happy birthday, {{name}}!', kind: 'person', gesture: 'wave', color: '#ef4983', skin: '#b87452' },
+  { id: 'dinner-right', name: 'Dinner guest', x: dinnerTable.x + .89, z: dinnerTable.z - 1.18, phrase: 'Here’s to {{name}}!', kind: 'person', gesture: 'clap', color: '#438fe4', skin: '#db9872' },
 ];
 
 export const animals = [

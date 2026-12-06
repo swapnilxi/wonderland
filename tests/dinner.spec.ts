@@ -7,13 +7,15 @@ for(const viewport of [{width:390,height:844},{width:844,height:390}]){
   await page.setViewportSize(viewport);
   await page.goto('/');
   await button('Tap to open').tap();
+  await expect(button('Enter Birthday Wonderland')).toBeVisible();
+  await page.clock.install();
   await button('Enter Birthday Wonderland').tap();
+  await page.clock.runFor(1300);
   await button('Map').tap();
   await button('Route to Birthday Dinner').tap();
   await button('Sit').tap();
   const menu=page.getByRole('dialog',{name:'Birthday Dinner Menu'});
   await expect(menu).toBeVisible();
-  await page.clock.install();
   await page.clock.pauseAt(new Date(await page.evaluate(()=>Date.now()+1000)));
   await page.clock.runFor(300);
   await page.screenshot({path:'/tmp/bw-dinner-menu-'+viewport.width+'.png'});
@@ -37,7 +39,7 @@ for(const viewport of [{width:390,height:844},{width:844,height:390}]){
   await expect(menu).toBeVisible();
   await button('Close').tap();
   await button('Toast').tap();
-  await expect(page.getByRole('status')).toHaveText('To Bhavna!');
+  await expect(page.getByRole('status')).toHaveText('To Wonderlaand!');
   await button('Stand up').tap();
   expect(faults).toEqual([]);
  });

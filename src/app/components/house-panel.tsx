@@ -1,3 +1,6 @@
+import { challengeNames } from './adventure-ui';
+import { useAdventure } from '../../game/adventure';
+import { clearInput, useGame } from '../../game/state';
 import { houseAt } from '../../game/houses';
 import type { Game } from '../../game/state';
 import { Icon } from './game-ui';
@@ -11,6 +14,7 @@ export function HousePanel({
   activate: (id: string) => void;
   exit: () => void;
 }) {
+  const stamped=useAdventure(s=>state.house!==null&&s.shops.includes(state.house));
   if (state.house === null) return null;
   const house = houseAt(state.house);
   return (
@@ -25,6 +29,7 @@ export function HousePanel({
           <span>Step Outside</span>
         </button>
       </div>
+      <button type="button" className="house-play" onClick={()=>{clearInput();useGame.setState({panel:'shop-game'});}}><span>{challengeNames[house.kind]}</span><span>{stamped?'Play again':'+5 💎'}</span></button>
       <div className="house-offers">
         {house.offers.map(offer => {
           const picked = state.houseCollected.includes(house.index + ':' + offer.id);

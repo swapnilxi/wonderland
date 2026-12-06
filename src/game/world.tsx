@@ -1,4 +1,5 @@
 'use client';
+import { AdventureWorld } from './adventure-world';
 import { eatingDuration } from './meals';
 import { GrandParade, paradeClock } from './parade';
 import { HOUSE_INTERIOR_ORIGIN } from './house-interior';
@@ -24,7 +25,9 @@ import { pullCamera } from './camera';
 import { birthday, discoveries } from './config';
 import { burst } from './effects';
 import { waypoint } from './journey';
-import { Character } from './models';
+import { Character, Sign } from './models';
+import { getVisitorId, useMultiplayer, type RemotePlayer } from './multiplayer';
+import { usePartyChat } from './party-chat';
 import { atDestination, blocked, distance, lap, nearbyActions } from './navigation';
 import { pointing } from './pointing';
 import { Particles } from './particles';
@@ -45,6 +48,7 @@ const collectibleRoadside = discoveries.filter(discovery=>discovery.type==='star
 const up = new T.Vector3(0,1,0);
 
 function Movement({activate}:{activate:(id:string)=>void}) {
+  const chosenAvatar=useMultiplayer(s=>s.avatar);
   const { camera } = useThree();
   const travelSeen = useRef(-1);
   const arrival=useRef(performance.now());
@@ -65,7 +69,7 @@ function Movement({activate}:{activate:(id:string)=>void}) {
     pos:new T.Vector3(), look:new T.Vector3(), anchor:new T.Vector3(), dir:new T.Vector3(),
     orientation:new T.Quaternion(), matrix:new T.Matrix4(),
     savedPosition:new T.Vector3(), savedRotation:new T.Quaternion(), savedFov:65,
-    lastActivity:useGame.getState().activity, transitioning:false, transitionAt:0,
+    lastActivity:useGame.getState().activity, transitioning:false, snapHouse:false, transitionAt:0,
     fromPosition:new T.Vector3(), fromRotation:new T.Quaternion(), fromFov:65,
     showStarted:-1,surpriseStarted:-1,
   }),[]);
@@ -76,7 +80,7 @@ function Movement({activate}:{activate:(id:string)=>void}) {
   };
 
   useFrame((_,delta)=>{
-    const dt=Math.min(.067,delta);
+    const dt=Math.max(0,Math.min(.067,delta));
     const now=performance.now();
     const state=useGame.getState();
     if(travelSeen.current!==state.trip){
@@ -95,11 +99,13 @@ function Movement({activate}:{activate:(id:string)=>void}) {
     }
 
     if (pose.lastActivity !== state.activity) {
+      const crossingHouse=pose.lastActivity?.kind==='house'||state.activity?.kind==='house';
       pose.lastActivity=state.activity;
-      pose.transitioning=!state.reduced && !state.snap;
+      pose.snapHouse=crossingHouse;
+      pose.transitioning=!crossingHouse && !state.reduced && !state.snap;
       // snap describes the last explicit map travel. An activity always starts
       // from the current camera, including one entered immediately after travel.
-      if (state.activity && !state.reduced) pose.transitioning=true;
+      if (state.activity && !state.reduced && !crossingHouse) pose.transitioning=true;
       pose.transitionAt=now;
       pose.fromPosition.copy(camera.position);
       pose.fromRotation.copy(camera.quaternion);
@@ -179,6 +185,10 @@ function Movement({activate}:{activate:(id:string)=>void}) {
       pose.pos.set(HOUSE_INTERIOR_ORIGIN.x, 1.88, HOUSE_INTERIOR_ORIGIN.z + 3.35 + pullBack);
       pose.look.set(HOUSE_INTERIOR_ORIGIN.x, 1.28, HOUSE_INTERIOR_ORIGIN.z - 1.45);
       desiredFov=60;
+    } else if(state.ride&&ridePose.id===state.ride){
+      pose.pos.copy(ridePose.eye);
+      pose.look.copy(ridePose.look);
+      desiredFov=state.external?58:state.reduced?66:state.ride==='coaster'?72+Math.min(10,state.rideSpeed*.12):70;
     } else if(state.paradeView){
       const aspect=camera instanceof T.PerspectiveCamera?camera.aspect:1;
       const distance=Math.max(16,10/Math.max(.35,aspect));
@@ -367,9 +377,10 @@ function Movement({activate}:{activate:(id:string)=>void}) {
 
     if(state.chairs&&state.dinnerEatingAt&&now-state.dinnerEatingAt<eatingDuration){
       // Keep both the chosen plate and the guest's hands in the dinner shot.
-      pose.pos.set(dinnerSeat.x+3.3,2.25,dinnerSeat.z-1);
-      pose.look.set(dinnerSeat.x,1.1,dinnerSeat.z-1.1);
-      desiredFov=camera instanceof T.PerspectiveCamera&&camera.aspect<1?64:52;
+      const portrait=camera instanceof T.PerspectiveCamera&&camera.aspect<1;
+      pose.pos.set(dinnerSeat.x+(portrait?5.2:3.3),portrait?2.7:2.25,dinnerSeat.z-(portrait?2.8:1));
+      pose.look.set(dinnerSeat.x,1.1,dinnerSeat.z-.9);
+      desiredFov=portrait?66:52;
       anchor=false;
     }
 
@@ -380,13 +391,17 @@ function Movement({activate}:{activate:(id:string)=>void}) {
     pose.transitioning=entering;
     pose.matrix.lookAt(pose.pos,pose.look,up);
     pose.orientation.setFromRotationMatrix(pose.matrix);
-    if(entering){
+    if(pose.snapHouse){
+      camera.position.copy(pose.pos);
+      camera.quaternion.copy(pose.orientation);
+      pose.snapHouse=false;
+    }else if(entering){
       const t=ease((now-pose.transitionAt)/700);
       camera.position.lerpVectors(pose.fromPosition,pose.pos,t);
       camera.quaternion.slerpQuaternions(pose.fromRotation,pose.orientation,t);
       desiredFov=T.MathUtils.lerp(pose.fromFov,desiredFov,t);
     }else{
-      const follow=state.ride?9:state.driving?10:16;
+      const follow=state.ride?(state.external?10:28):state.driving?10:16;
       const weight=state.reduced?1:1-Math.exp(-dt*follow);
       camera.position.lerp(pose.pos,weight);
       camera.quaternion.slerp(pose.orientation,weight);
@@ -439,7 +454,7 @@ function Movement({activate}:{activate:(id:string)=>void}) {
     }
   },1);
 
-  return <group ref={avatar} visible={false}><Character c="#9365ef" skin="#c17a55" player/></group>;
+  return <group ref={avatar} visible={false}><Character c={chosenAvatar.outfit} skin={chosenAvatar.skin} hairColor={chosenAvatar.hair} accessory={chosenAvatar.accessory} player/></group>;
 }
 
 function Pointing(){
@@ -493,6 +508,31 @@ function AdaptResolution({max}:{max:number}) {
   return null;
 }
 
+function RemotePlayerAvatar({player}:{player:RemotePlayer}) {
+  const group=useRef<T.Group>(null);
+  const label=player.role==='host'?`${player.name} (Host)`:player.name;
+  const recent=usePartyChat(s=>s.messages.findLast(message=>message.visitorId===player.visitorId));
+  const nearby=Math.hypot(player.x-liveView.x,player.z-liveView.z)<=12;
+  const bubble=recent?.visitorId===player.visitorId&&Date.now()-recent.createdAt<9000&&nearby?recent.body:'';
+  useFrame((_,dt)=>{
+    if(!group.current)return;
+    group.current.position.x=damp(group.current.position.x,player.x,8,dt);
+    group.current.position.z=damp(group.current.position.z,player.z,8,dt);
+    group.current.rotation.y=player.heading;
+  });
+  return <group ref={group} position={[player.x,0,player.z]}>
+    <Character c={player.avatar.outfit} skin={player.avatar.skin} hairColor={player.avatar.hair} accessory={player.avatar.accessory} mode="idle" faced={player.heading}/>
+    <Sign text={label} p={[0,2.05,0]} width={Math.max(1.2,label.length*0.13)} color="#fff1de" ink="#683255" font="bold 44px system-ui"/>
+    {bubble&&<Sign text={(bubble.length>54?bubble.slice(0,51)+'…':bubble).replaceAll('|','/')} p={[0,2.55,0]} width={3.3} color="#fff8ee" ink="#513044" font="bold 43px system-ui" overlay/>}
+  </group>;
+}
+
+function RemotePlayers() {
+  const players=useMultiplayer(s=>s.players);
+  const myId=getVisitorId();
+  return <>{players.filter(p=>p.visitorId!==myId).map(p=><RemotePlayerAvatar key={p.visitorId} player={p}/>)}</>;
+}
+
 function Ready({onReady}:{onReady:()=>void}) {
   const sent=useRef(false);
   useFrame(()=>{if(!sent.current){sent.current=true;requestAnimationFrame(onReady);}},3);
@@ -504,13 +544,13 @@ function Draw() {
   return null;
 }
 
-function WorldView({activate,onReady}:{activate:(id:string)=>void;onReady:()=>void}) {
+function WorldView({activate,onReady,parkOnly=false}:{activate:(id:string)=>void;onReady:()=>void;parkOnly?:boolean}) {
   const quality=useGame(s=>s.quality);
   const midnight=useGame(s=>!!s.show);
   const parade=useGame(s=>s.paradeView);
   const max=birthday.graphics[quality];
   return <Canvas aria-label="Interactive three-dimensional toy town" dpr={[.7,max]} gl={{antialias:quality!=='low',powerPreference:'high-performance'}} camera={{position:[0,1.65,17],fov:65,near:.055,far:240}}>
-    <group visible={!midnight&&!parade}><Town activate={activate}/></group>
+    <group visible={!midnight&&!parade}><Town activate={activate} parkOnly={parkOnly}/><AdventureWorld parkOnly={parkOnly}/><RemotePlayers/></group>
     {midnight&&<MidnightGarden/>}
     {parade&&<GrandParade/>}
     <Sky/>

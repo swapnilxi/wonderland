@@ -1,8 +1,10 @@
 import { surpriseName, surprisePlaza } from './surprise';
 
 export const birthday = {
-  name: 'Bhavna',
+  name: 'Swapnil',
   event: 'Birthday Dinner',
+  welcomeMessage:'Your golden ticket',
+  finaleMessage:'May your world always be filled with magic.',
   date: '29 November',
   time: '7 PM Onwards',
   duration: { day: 300, night: 300, transition: 15, celebration: 6 },
@@ -33,14 +35,14 @@ const garden = [
  ['Rainbow','rainbow',0,-5,'A rainbow for the birthday girl!'],['Sugar Swirl','candy',-5,1,'A raspberry sugar swirl.'],['Lemon Drop','candy',5,1,'A little sunshine on a stick.'],
  ['Painted Lady','butterfly',-4,-5,'Give her room to fly!'],['Peony','flower',4,-5,'The garden is in bloom.'],['Party Balloon','balloon',5,-9,'Up, up and away!'],
  ['Rabbit','rabbit',-6,-9,'Happy birthday from Clover!'],['Candy Tree','tree',7,-2,'A star was hiding in the branches.'],['Chocolate Fountain','fountain',-8,-3,'One extra swirl of chocolate.'],
- ['Dinner Guest','guest',-12,-11,'Happy birthday, Bhavna! Here’s to a year of good stories.'],['Birthday Toast','cup',-15,-10,'To Bhavna!'],['Dinner Candles','candle',-18,-11,'A little more candlelight.'],
+ ['Dinner Guest','guest',-12,-11,'Happy birthday, {{name}}! Here’s to a year of good stories.'],['Birthday Toast','cup',-15,-10,'To {{name}}!'],['Dinner Candles','candle',-18,-11,'A little more candlelight.'],
  ['Strawberry Tart','cake',-17,-20,'Save room for a second slice.'],['Birthday Present','gift',13,-11,'You found a keepsake.'],['Cinema Popcorn','cup',6,-25,'A fresh batch for movie night.'],
 ] as const;
 const park = [
  ['Welcome Balloon','balloon',5,-2,'Send a balloon over the gates.'],['Welcome Fountain','fountain',-5,-4,'Make a splash!'],['Ticket Booth','gift',6,-6,'One golden ticket, just for you.'],
  ['Parade Drummer','guest',-4,-8,'March with us!'],['Cotton Candy','candy',6,-12,'The pink one is raspberry.'],['Lucky Star','star',-7,-17,'A star for your collection.'],
  ['Lantern','balloon',8,-19,'Send a lantern into the sky.'],['Carousel Flower','flower',-11,-9,'A flower from the carousel.'],['Teacup Rabbit','rabbit',-12,-29,'Clover found the park, too!'],
- ['Royal Treasure','gift',-2,-31,'A gift from the castle treasury.'],['Birthday Portrait','star',2,-31,'Happy birthday, Bhavna!'],['Royal Dancer','guest',-3,-27,'The ballroom is open!'],
+ ['Royal Treasure','gift',-2,-31,'A gift from the castle treasury.'],['Birthday Portrait','star',2,-31,'Happy birthday, {{name}}!'],['Royal Dancer','guest',-3,-27,'The ballroom is open!'],
  ['Castle Rose','flower',7,-29,'A rose from the royal garden.'],['Treasure Chest','gift',9,-35,'A little gold for the road.'],['Coaster Star','star',14,-32,'A star from the top of the track.'],
 ] as const;
 function discoveriesFor(world: World, rows: readonly (readonly [string,string,number,number,string])[]): Discovery[] {
@@ -69,3 +71,5 @@ export const extraPlaces: Place[] = [
 places.push(...extraPlaces);
 places.filter(p=>p.world==='park').forEach(p=>{p.x+=62});
 discoveries.filter(p=>p.world==='park').forEach(p=>{p.x+=62});
+
+export const birthdayText=(text:string)=>text.replaceAll('{{name}}',()=>birthday.name);

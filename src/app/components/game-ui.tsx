@@ -35,6 +35,8 @@ const paths:Record<string,ReactNode>={
   'rotate-left':<path d="M19 9a8 8 0 1 0 .2 5M19 9V4m0 5h-5"/>,
   replay:<path d="M5 9a8 8 0 1 1-.2 5m.2-5V4m0 5h5"/>,
   gate:<><path d="M5 21V9a7 7 0 0 1 14 0v12m-7-7v7m-9 0h18M6 11l6 3 6-3"/><circle cx="12" cy="7" r="1.1"/></>,
+  inbox:<><path d="M3 5h18v13H3zM3 14h5l2 3h4l2-3h5"/></>,
+  avatar:<><circle cx="12" cy="8" r="4"/><path d="M4 21c.4-4.2 3-7 8-7s7.6 2.8 8 7"/></>,
   ride:<><circle cx="12" cy="10" r="7"/><path d="M12 3v14M5 10h14m-12 9 5-9 5 9m-12 2h14"/></>,
   parade:<><path d="m4 20 3-11 8 8-11 3Zm8-12 2-5m2 8 5-2m-2 6 2 1M6 5l-1-2"/></>,
   heart:<path d="M20 7c-2.1-2.1-6-1.1-8 1.4C10 6 6.1 4.9 4 7c-5 5 4 11.2 8 14 4-2.8 13-9 8-14Z"/>,

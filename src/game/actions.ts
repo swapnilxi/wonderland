@@ -20,6 +20,11 @@ const placeActions:Record<string,Omit<Action,'id'>> = {
 
 export function contextualAction(state: Game): Action | null {
   if(state.show||state.surprise||state.panel||state.ride||state.watching||state.paradeView)return null;
+  if(rides.includes(state.near)||rides.includes(state.focus)){
+    const rideId=rides.includes(state.near)?state.near:state.focus;
+    const place=placeById.get(rideId);
+    return {id:rideId,label:'Ride',icon:'ride',name:'Ride '+place?.name};
+  }
   let id=state.near||state.focus;
   if(state.chairs)id='dinner-toast';
   else if(state.focus==='parked-car'&&!state.driving&&!state.near)id=state.focus;
@@ -59,6 +64,7 @@ export function secondaryAction(state: Game): Action | null {
     const house=houseAt(+state.focus.slice(6));
     return {id:state.focus,label:'Enter '+house.shortName,icon:'gate',name:'Enter '+house.name};
   }
+  if(rides.includes(primary.id)||primary.id.startsWith('house:'))return null;
   if(hasCarRoom(liveView))return {id:'sit-and-drive',label:'Sit & Drive',icon:'car',name:'Sit and drive a toy car'};
   return null;
 }

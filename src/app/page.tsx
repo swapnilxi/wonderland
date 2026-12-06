@@ -1,4 +1,5 @@
 'use client';
+import { AdventureOverlay } from './components/adventure-ui';
 import { paradeActs, paradeClock, paradeReaction } from '../game/parade';
 
 import dynamic from 'next/dynamic';
@@ -8,6 +9,8 @@ import { actorsById, actorPositions, dinnerSeat, dinnerTable, parkGate, reaction
 import { audioVolume, chime, disableAudio, enableAudio } from '../game/audio';
 import { birthday, discoveries, places, rides } from '../game/config';
 import { burst, lastToast } from '../game/effects';
+import { applySettings } from '../game/runtime-settings';
+import { validateSettings } from '../game/settings';
 import { dinnerMenu, eatingDuration } from '../game/meals';
 import { houseAt } from '../game/houses';
 import { HOUSE_INTERIOR_ORIGIN } from '../game/house-interior';
@@ -17,11 +20,17 @@ import { approaches, atDestination, distance, emptyCars, enterCar, exitCar, hous
 import { pointing } from '../game/pointing';
 import { surpriseGifts,surpriseName,surprisePlaza } from '../game/surprise';
 import { cameraView, car, clearInput, input, liveView, tickShow, tickSurprise, useGame } from '../game/state';
+import { useAdventure } from '../game/adventure';
+import { getVisitorId, useMultiplayer, visitorColor } from '../game/multiplayer';
 import { Icon, IconButton, TapCue } from './components/game-ui';
 import { useWorldGestures } from './components/use-world-gestures';
 import { Invite } from './components/invitation';
 import { TownHud, type HudSnapshot } from './components/town-hud';
 import { TownSheets } from './components/town-sheets';
+import { ExploreWorlds } from './components/explore-worlds';
+import { BirthdayParty } from './components/birthday-party';
+import { PartySocial } from './components/party-social';
+import { validAvatar } from '../game/avatar';
 
 const WorldView=dynamic(()=>import('../game/world'),{ssr:false,loading:()=> <div className="world-loading">Opening the town gates…</div>});
 const keys=new Set(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','e','h']);
@@ -31,8 +40,18 @@ const initialHud:HudSnapshot={
   position:{x:0,z:17},heading:0,compass:{active:false,place:'',angle:0,remaining:0},
 };
 
-export default function Home() {
+export default function Home({entryWorld='birthday'}:{entryWorld?:'birthday'|'park'}) {
+  const [settingsLoaded,setSettingsLoaded]=useState(false);
+  const [settingsError,setSettingsError]=useState('');
+  const [settingsAttempt,setSettingsAttempt]=useState(0);
+  const [passcodeGate,setPasscodeGate]=useState<{partySlug:string;hostUsername:string}|null>(null);
+  const [passcodeInput,setPasscodeInput]=useState('');
+  const [passcodeError,setPasscodeError]=useState('');
+  const [passcodeBusy,setPasscodeBusy]=useState(false);
   const [started,setStarted]=useState(false);
+  const [removedFromParty,setRemovedFromParty]=useState(false);
+  const [exploreGate,setExploreGate]=useState(false);
+  const [exploring,setExploring]=useState(false);
   const [ready,setReady]=useState(false);
   const sceneReady=useCallback(()=>{setReady(true);gsap.to(curtain.current,{opacity:0,duration:.65});},[]);
   const [fallback,setFallback]=useState(false);
@@ -49,7 +68,103 @@ export default function Home() {
   const gestures=useWorldGestures();
   const musicAllowed=useRef(true);
 
+  useEffect(()=>{
+    const controller=new AbortController();
+    const load=async()=>{
+      try{
+        const party=new URLSearchParams(window.location.search).get('party')?.trim()||'';
+        const url=party?'/api/config?party='+encodeURIComponent(party):'/api/config';
+        const response=await fetch(url,{cache:'no-store',signal:controller.signal});
+        if(!response.ok)throw new Error('Shared settings could not be loaded.');
+        const result=await response.json();
+        if(result.requiresPasscode){
+          setPasscodeGate({partySlug:result.partySlug,hostUsername:result.hostUsername});
+          setSettingsError('');
+          return;
+        }
+        setPasscodeGate(null);
+        const settings=validateSettings(result.settings);
+        applySettings(settings);
+        if(party||result.host?.slug){
+          let savedGuest='';
+          try{savedGuest=localStorage.getItem('wonderlaand-guest-name')||'';}catch{}
+          useMultiplayer.getState().setParty({
+            partySlug:party||result.host.slug,
+            hostUsername:result.host?.username||settings.name,
+            guestName:savedGuest,
+            role:result.role==='host'?'host':'guest',
+          });
+          try{useMultiplayer.getState().setAvatar(validAvatar(JSON.parse(localStorage.getItem('wonderlaand-avatar')||'{}')));}catch{}
+        }
+        birthdayFilm.url=settings.movieUrl;
+        birthdayFilm.title=settings.movieTitle;
+        if(film.element){film.element.src=settings.movieUrl;film.element.load();}
+        setVolume(settings.musicVolume);
+        useGame.setState({quality:settings.graphics==='auto'?(matchMedia('(pointer: coarse)').matches?'low':'medium'):settings.graphics});
+        musicAllowed.current=settings.musicEnabled;
+        try{
+          const preference=localStorage.getItem('wonderlaand-music');
+          if(preference)musicAllowed.current=preference!=='muted';
+        }catch{}
+        document.title=settings.name+'’s Wonderland · '+settings.event;
+        setSettingsError('');
+        setSettingsLoaded(true);
+      }catch(error){
+        if(!controller.signal.aborted)setSettingsError('The birthday settings could not load. Please retry.');
+      }
+    };
+    void load();
+    return ()=>controller.abort();
+  },[settingsAttempt]);
+  const partySlug=useMultiplayer(s=>s.partySlug);
+  useEffect(()=>{
+    if(!started||!partySlug||removedFromParty)return;
+    const visitorId=getVisitorId();
+    const color=visitorColor(visitorId);
+    let active=true;
+    const sync=async()=>{
+      if(!active)return;
+      const mp=useMultiplayer.getState();
+      const g=useGame.getState();
+      const name=(mp.role==='host'?mp.hostUsername:mp.guestName||'').trim()||'Guest';
+      try{
+        const adv=useAdventure.getState();
+        const res=await fetch('/api/party/'+encodeURIComponent(partySlug)+'/presence',{
+          method:'POST',
+          headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({visitorId,name,x:liveView.x,z:liveView.z,heading:liveView.yaw,color,avatar:mp.avatar,gems:adv.gems.length,letters:adv.letters.length}),
+        });
+        if(res.ok&&active){
+          const data=await res.json();
+          if(Array.isArray(data.players))useMultiplayer.getState().setPlayers(data.players,data.role);
+        }else if(res.status===403&&active){
+          const data=await res.json().catch(()=>({}));
+          if(data.removed)setRemovedFromParty(true);
+        }
+      }catch{}
+    };
+    void sync();
+    const timer=setInterval(()=>void sync(),1500);
+    const leave=()=>{
+      fetch('/api/party/'+encodeURIComponent(partySlug)+'/presence',{
+        method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({visitorId}),keepalive:true,
+      }).catch(()=>{});
+    };
+    window.addEventListener('pagehide',leave);
+    return ()=>{active=false;clearInterval(timer);window.removeEventListener('pagehide',leave);leave();};
+  },[started,partySlug,removedFromParty]);
   const close=useCallback(()=>useGame.setState({panel:''}),[]);
+  useEffect(()=>{
+    if(!exploreGate)return;
+    const dismiss=(event:KeyboardEvent)=>{
+      if(event.key!=='Escape')return;
+      event.stopImmediatePropagation();
+      setExploreGate(false);
+      useGame.setState({panel:''});
+    };
+    window.addEventListener('keydown',dismiss,true);
+    return ()=>window.removeEventListener('keydown',dismiss,true);
+  },[exploreGate]);
   const menu=useCallback((panel:string)=>{
     if(useGame.getState().show||useGame.getState().surprise||useGame.getState().giftView)return;
     clearInput();
@@ -117,6 +232,12 @@ export default function Home() {
   },[volume]);
   const activate=useCallback((id:string)=>{
     const game=useGame.getState();
+    if(id==='explore-worlds'){
+      clearInput();
+      useGame.setState({panel:'explore-consent'});
+      setExploreGate(true);
+      return;
+    }
     if(game.show||game.surprise||game.giftView||game.ride||game.watching)return;
     if(id==='surprise-open'||id==='plaza'){
       if(!atDestination('plaza',liveView,game.near==='plaza'?.45:0)&&distance(surprisePlaza,liveView)>7.4){
@@ -152,7 +273,7 @@ export default function Home() {
     if(item){
       if(distance(item,liveView)>birthday.radius)return;
       if(item.type==='guest')reactions.set(id,performance.now()+3200);
-      game.discover(id,item.type==='guest'?'Happy birthday, Bhavna!':item.message);
+      game.discover(id,item.type==='guest'?'Happy birthday, '+birthday.name+'!':item.message);
       burst(item.x,1.3,item.z,item.type==='rabbit'?'heart':'spark');
       chime(item.type==='rabbit'?'animal':'discover');
       return;
@@ -191,7 +312,18 @@ export default function Home() {
       const house=houseAt(index);
       const offerIndex=house.offers.findIndex(o=>o.id===offerId);
       const offer=house.offers[offerIndex];
-      if(!offer)return;
+      if(!offer||game.house!==index)return;
+      clearInput();
+      useGame.setState({houseOffer:offerId,panel:'house-offer'});
+      return;
+    }
+    if(id.startsWith('complete-house-offer:')){
+      const [,idxStr,offerId]=id.split(':');
+      const index=+idxStr;
+      const house=houseAt(index);
+      const offerIndex=house.offers.findIndex(o=>o.id===offerId);
+      const offer=house.offers[offerIndex];
+      if(!offer||game.house!==index||game.houseOffer!==offerId||game.panel!=='house-offer')return;
       const key=index+':'+offer.id;
       const collected=game.houseCollected.includes(key)?game.houseCollected:[...game.houseCollected,key];
       burst(HOUSE_INTERIOR_ORIGIN.x+(offerIndex-1)*1.35,1.45,HOUSE_INTERIOR_ORIGIN.z-.95,offer.effect??'confetti');
@@ -237,7 +369,7 @@ export default function Home() {
         lastToast.at=performance.now();
         reactions.set('dinner-left',lastToast.at+2400);
         reactions.set('dinner-right',lastToast.at+2400);
-        useGame.setState({notice:'To Bhavna!',dinnerToasted:true});
+        useGame.setState({notice:'To '+birthday.name+'!',dinnerToasted:true});
       }
       burst(dinnerTable.x-.35,1.23,dinnerTable.z+.22,id==='dinner-toast'?'confetti':'spark');
       chime(id==='dinner-toast'?'toast':'discover');
@@ -273,7 +405,7 @@ export default function Home() {
       return;
     }
     if(id==='cake'){
-      game.discover('souvenir','A birthday wish for Bhavna.');
+      game.discover('souvenir','A birthday wish for '+birthday.name+'.');
       burst(place.x,2.9,place.z,'confetti');
       chime('celebrate');
       game.record('cake');
@@ -289,7 +421,7 @@ export default function Home() {
       if(wasDriving)exitCar(true);
       if(!game.enterActivity('ride',{
         ride:id,rideSession:game.rideSession+1,rideRunning:false,rideLaps:0,rideProgress:0,rideSpeed:0,rideSpin:0,
-        cabin:5,horse:0,spin:0,external:game.reduced,
+        cabin:5,wheelView:0,horse:0,spin:0,external:game.reduced,
         notice:wasDriving?'Parked your car nearby — enjoy the ride!':'',
       }))return;
       chime('ride');
@@ -302,21 +434,21 @@ export default function Home() {
 
   useEffect(()=>{
     const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-    useGame.setState({quality:matchMedia('(pointer: coarse)').matches?'low':'medium',reduced});
+    useGame.setState({reduced});
     try{
-      musicAllowed.current=localStorage.getItem('bhavna-music')!=='muted';
+
       useGame.setState({
-        controlSide:localStorage.getItem('bhavna-joystick-side')==='right'?'right':'left',
-        oneThumbDrive:localStorage.getItem('bhavna-driving-controls')==='one-thumb',
+        controlSide:localStorage.getItem('wonderlaand-joystick-side')==='right'?'right':'left',
+        oneThumbDrive:localStorage.getItem('wonderlaand-driving-controls')==='one-thumb',
       });
-      const saved=JSON.parse(localStorage.getItem('bhavna-discoveries')||'[]');
+      const saved=JSON.parse(localStorage.getItem('wonderlaand-discoveries')||'[]');
       if(Array.isArray(saved))useGame.setState({found:saved.filter(id=>typeof id==='string'&&(id==='souvenir'||discoveryById.has(id)))});
     }catch{}
     return()=>{enter.current?.kill();};
   },[]);
 
   useEffect(()=>{
-    if(!started)return;
+    if(!started||exploring)return;
     const sample=()=>{
       const game=useGame.getState();
       const position={x:Math.round(liveView.x*20)/20,z:Math.round(liveView.z*20)/20};
@@ -395,7 +527,7 @@ export default function Home() {
       document.removeEventListener('visibilitychange',clearInput);
       clearInput();
     };
-  },[started,close,horn,leaveRide,stand,stopParade,stopWatching]);
+  },[started,exploring,close,horn,leaveRide,stand,stopParade,stopWatching]);
 
   useEffect(()=>{
     const viewport=window.visualViewport;
@@ -442,7 +574,7 @@ export default function Home() {
 
   const toggleAudio=()=>{
     musicAllowed.current=!state.audioOn;
-    try{localStorage.setItem('bhavna-music',musicAllowed.current?'on':'muted');}catch{}
+    try{localStorage.setItem('wonderlaand-music',musicAllowed.current?'on':'muted');}catch{}
     if(state.audioOn)disableAudio();
     else void enableAudio(volume);
   };
@@ -468,7 +600,10 @@ export default function Home() {
       const entry={x:0,z:17};
       const ahead=target?roadRoute(entry,target)[1]:null;
       const yaw=ahead?Math.atan2(entry.x-ahead.x,entry.z-ahead.z):0;
-      travelTo(placeById.get('candy')!,yaw);
+      if(entryWorld==='park'){
+        useGame.setState({gateOpen:true});
+        travelTo(placeById.get('gate')!,0);
+      }else travelTo(placeById.get('candy')!,yaw);
       setHud(initialHud);
       setReady(false);
       setStarted(true);
@@ -476,6 +611,12 @@ export default function Home() {
     begin();
     gsap.set(curtain.current,{opacity:1});
   };
+  const autoEntered=useRef(false);
+  useEffect(()=>{
+    if(entryWorld!=='park'||!settingsLoaded||autoEntered.current)return;
+    autoEntered.current=true;
+    open(false);
+  },[entryWorld,settingsLoaded]);
 
   const full=()=>{
     if(document.fullscreenElement)void document.exitFullscreen().catch(()=>{});
@@ -518,9 +659,41 @@ export default function Home() {
       onError={()=>{ film.playing=false; film.message='The film could not load. Tap Play to retry.'; refreshFilm(n=>n+1); }}
     />
     <a href="#main" className="skip">Skip to main content</a>
-    {!started?<Invite open={open} fallback={fallback} onUnfold={invitationOpened} audioOn={state.audioOn} onAudio={toggleAudio}/>:<main id="main" ref={app} className="game" data-ready={ready}>
+    {passcodeGate?<main className="settings-loading">
+      <span aria-hidden="true">✦</span>
+      <h1>{passcodeGate.hostUsername}’s Party</h1>
+      <p>Enter the party passcode from your host to join.</p>
+      <form onSubmit={async event=>{
+        event.preventDefault();
+        setPasscodeError('');
+        setPasscodeBusy(true);
+        try{
+          const res=await fetch('/api/party/'+encodeURIComponent(passcodeGate.partySlug)+'/join',{
+            method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({passcode:passcodeInput}),
+          });
+          const data=await res.json();
+          if(!res.ok)throw new Error(data.error||'Incorrect party passcode.');
+          setPasscodeInput('');
+          setPasscodeGate(null);
+          setSettingsAttempt(n=>n+1);
+        }catch(err){
+          setPasscodeError(err instanceof Error?err.message:'Incorrect party passcode.');
+        }finally{
+          setPasscodeBusy(false);
+        }
+      }} style={{display:'flex',flexDirection:'column',gap:'10px',width:'min(300px,90vw)',marginTop:'8px'}}>
+        <input type="password" placeholder="Party passcode" required value={passcodeInput} onChange={e=>setPasscodeInput(e.target.value)} style={{padding:'10px 12px',borderRadius:'10px',border:'1px solid rgba(135,37,77,.35)',textAlign:'center'}}/>
+        {passcodeError&&<p role="alert" style={{color:'#c81e4a',margin:0,fontSize:'.9rem'}}>{passcodeError}</p>}
+        <button className="primary" disabled={passcodeBusy}>{passcodeBusy?'Checking…':'Join party'}</button>
+      </form>
+      <a href="/config">Host sign in</a>
+    </main>:!settingsLoaded?<main className="settings-loading"><span aria-hidden="true">✦</span>
+      <p role="status">{settingsError||'Preparing your birthday adventure…'}</p>
+      {settingsError&&<button onClick={()=>setSettingsAttempt(n=>n+1)}>Retry</button>}
+      <a href="/config">Configuration</a>
+    </main>:!started?<Invite open={open} fallback={fallback} onUnfold={invitationOpened} audioOn={state.audioOn} onAudio={toggleAudio}/>:exploring?<ExploreWorlds partySlug={partySlug} onExit={()=>{setExploring(false);setReady(false);}}/>:<main id="main" ref={app} className="game" data-ready={ready}>
       <div className="world" inert={!!state.panel} {...gestures}>
-        <WorldView activate={activate} onReady={sceneReady}/>
+        <WorldView activate={activate} onReady={sceneReady} parkOnly={entryWorld==='park'}/>
       </div>
       {hand.kind&&!state.show&&!state.surprise&&!state.giftView&&!state.panel&&<button
         type="button" className="world-hand" style={{left:hand.x+'%',top:hand.y+'%'}} data-reduced={state.reduced} data-kind={hand.kind}
@@ -528,14 +701,26 @@ export default function Home() {
         onClick={()=>activate(hand.kind==='gift'?'surprise-open':'fireworks')}>
         <TapCue/><span>{hand.kind==='gift'?'Tap to Open!':'Now Tap the Sky!'}</span>
       </button>}
-      <TownHud state={state} location={location} compass={hud.compass} activate={activate} audio={toggleAudio} menu={menu} openCars={openCars} leaveCar={leaveCar} horn={horn} stand={stand} leaveRide={leaveRide} watchParade={watchParade}/>
+      <TownHud state={state} location={location} compass={hud.compass} activate={activate} audio={toggleAudio} menu={menu} openCars={openCars} leaveCar={leaveCar} horn={horn} stand={stand} leaveRide={leaveRide} watchParade={watchParade} exploreWorlds={()=>{clearInput();useGame.setState({panel:'explore-consent'});setExploreGate(true);}} parkOnly={entryWorld==='park'}/>
+      {entryWorld==='birthday'&&!removedFromParty&&<BirthdayParty/>}
+      {!removedFromParty&&<PartySocial/>}
+      {removedFromParty&&<div className="party-removed" role="dialog" aria-modal="true"><div><h2>Removed from this party</h2><p>The host removed your guest session.</p><a href="/birthday">Back to birthday world</a></div></div>}
+      {exploreGate&&<div className="explore-consent-backdrop" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget){setExploreGate(false);close();}}}>
+        <section className="explore-consent" role="dialog" aria-modal="true" aria-labelledby="explore-consent-title" aria-describedby="explore-consent-copy">
+          <span className="explore-consent-mark" aria-hidden="true"><Icon name="gate"/></span>
+          <p className="eyebrow">Beyond the gate</p><h2 id="explore-consent-title">Explore worlds</h2>
+          <p id="explore-consent-copy">With your consent, this mode can keep creating new worlds indefinitely. Scenes are made with code, and AI can help shape worlds you describe when an API key is available.</p>
+          <p className="explore-consent-note"><strong>Experimental.</strong> Things may fail or not work as expected.</p>
+          <div className="explore-consent-actions"><button type="button" autoFocus onClick={()=>{setExploreGate(false);close();}}>Not now</button><button type="button" className="primary" onClick={()=>{setExploreGate(false);close();clearInput();setExploring(true);}}>Yes, explore worlds</button></div>
+        </section>
+      </div>}
       {state.show&&skyCaption&&<p className="sr-only" role="status">Happy Birthday, {birthday.name}!</p>}
       {state.surprise&&skyCaption&&<p className="sr-only" role="status">Welcome to {birthday.name}’s Birthday Party! Here is your surprise!</p>}
       <div className="sky-veil" aria-hidden="true" data-phase={state.show?.restore?'out':state.show?'in':'idle'}/>
       {state.show&&!state.show.restore&&<button className="skip-cinematic" aria-label="Skip sky show" onClick={state.skipShow}><Icon name="skip"/>Skip</button>}
       {state.paradeView&&<section className="parade-hud" aria-label="Grand Birthday Parade">
-        <div className="parade-title" role="status">{state.paradeDone?'Happy Birthday, Bhavna!':paradeClock.time<4?'The magic begins in '+Math.max(1,Math.ceil(4-paradeClock.time)):paradeActs[state.paradeAct]}
-          {state.paradeDone&&<><p>May your world always be filled with magic.</p><p>Your magical adventure continues!</p></>}
+        <div className="parade-title" role="status">{state.paradeDone?'Happy Birthday, '+birthday.name+'!':paradeClock.time<4?'The magic begins in '+Math.max(1,Math.ceil(4-paradeClock.time)):paradeActs[state.paradeAct]}
+          {state.paradeDone&&<><p>{birthday.finaleMessage}</p><p>Your magical adventure continues!</p></>}
         </div>
         <div className="parade-controls">
           <IconButton name={state.paradePaused?'play':'pause'} label={state.paradePaused?'Resume parade':'Pause parade'} onClick={()=>{
@@ -582,7 +767,9 @@ export default function Home() {
           </div>
         </div>
       </section>}
+      <AdventureOverlay parkOnly={entryWorld==='park'} activate={activate}/>
       <TownSheets state={state} position={state.panel==='map'?{x:liveView.x,z:liveView.z}:hud.position} seconds={seconds} volume={volume} close={close} menu={menu}
+        parkOnly={entryWorld==='park'}
         onVolume={value=>{setVolume(value);audioVolume(value);}} pickCar={index=>enterCar(index,state.panel==='garage-quick'?{...liveView}:undefined)} full={full} returnToInvitation={returnToInvitation}
         activate={activate} resetCar={resetCar} joinParade={joinParade} watchParade={watchParade} cakeCut={cakeCut} syncFilm={syncFilm}/>
     </main>}

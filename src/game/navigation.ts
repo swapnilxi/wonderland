@@ -1,5 +1,5 @@
 import { actorPositions, actors, actorsById, dinnerSeat, dinnerTable, parkGate, penguinPark } from './actors';
-import { discoveries, places, type Place } from './config';
+import { discoveries, places, rides, type Place } from './config';
 import { surprisePlaza } from './surprise';
 import { journeyStop, type JourneyStop } from './journey';
 import { car, liveView, useGame } from './state';
@@ -101,6 +101,10 @@ export function blocked(x: number, z: number, radius: number, gateOpen = useGame
 }
 
 export function atDestination(id: string, point: Point, padding = 0) {
+  if (rides.includes(id)) {
+    const place = placeById.get(id);
+    if (place && distance(place, point) <= place.r + 4.8 + padding) return true;
+  }
   const target = approaches.get(id);
   return !!target && distance(target, point) <= target.reach + padding;
 }

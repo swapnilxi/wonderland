@@ -43,12 +43,12 @@ test('portrait envelope, ticket and WebGL fallback', async ({page}) => {
   expect(await page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth)).toBeLessThanOrEqual(0);
   await page.screenshot({path:'test-results/envelope-mobile.png'});
   await button(page,'Tap to open').tap();
-  await expect(page.getByRole('heading',{name:/Bhavna’s Wonderland/})).toBeVisible();
+  await expect(page.getByRole('heading',{name:/Wonderlaand’s Wonderland/})).toBeVisible();
   await expect(button(page,'Tap to open')).toHaveCount(0);
   await page.screenshot({path:'test-results/invitation-mobile.png'});
   await button(page,'Enter Birthday Wonderland').tap();
   await button(page,'Make a birthday wish').tap();
-  await expect(page.getByText('Happy Birthday, Bhavna! ✦')).toBeVisible();
+  await expect(page.getByText('Happy Birthday, Wonderlaand! ✦')).toBeVisible();
 });
 
 test('guided birthday journey from the grand gift to the penguins', async ({page,context}) => {
@@ -97,14 +97,14 @@ test('guided birthday journey from the grand gift to the penguins', async ({page
   await expect(joystick).toHaveCount(0);
   await expect(guide(page)).toHaveAccessibleName(/Make a wish, stop 6/);
   await button(page,'Toast').tap();
-  await expect(page.getByRole('status')).toHaveText('To Bhavna!');
+  await expect(page.getByRole('status')).toHaveText('To Wonderlaand!');
   await page.clock.runFor(750);
   await page.screenshot({path:'test-results/dinner-seated.png'});
   await button(page,'Stand up').tap();
   await expect(joystick).toBeVisible();
   await fastTravel(page,'Cake Pavilion');
   await button(page,'Make a wish').tap();
-  await expect.poll(()=>page.evaluate(()=>localStorage.getItem('bhavna-discoveries'))).toContain('souvenir');
+  await expect.poll(()=>page.evaluate(()=>localStorage.getItem('wonderlaand-discoveries'))).toContain('souvenir');
   await expect(guide(page)).toHaveAccessibleName(/Movie night, stop 7/);
 
   await fastTravel(page,'Movie Night');
@@ -309,7 +309,7 @@ test('compact phone keeps navigation reachable and supports one-thumb driving',a
   await button(page,'Tap to open').tap();
   await button(page,'Explore freely').tap();
   await expect(page.locator('.town-hud')).toHaveAttribute('data-control-side','right');
-  expect(await page.evaluate(()=>localStorage.getItem('bhavna-driving-controls'))).toBe('one-thumb');
+  expect(await page.evaluate(()=>localStorage.getItem('wonderlaand-driving-controls'))).toBe('one-thumb');
 
   await page.setViewportSize({width:640,height:360});
   await page.reload();
@@ -346,8 +346,13 @@ test('all four rides react to gameplay controls on a compact phone',async({page,
 
   await board('Ferris Wheel');
   await expect(panel.getByText('Cabin 6')).toBeVisible();
-  await button(page,'Next cabin').tap();
-  await expect(panel.getByText('Cabin 7')).toBeVisible();
+  await button(page,'View right').tap();
+  await expect(panel.getByText('Right view')).toBeVisible();
+  await expect(button(page,'View right')).toHaveAttribute('aria-pressed','true');
+  await button(page,'View left').tap();
+  await expect(panel.getByText('Left view')).toBeVisible();
+  await button(page,'View left').tap();
+  await expect(panel.getByText('Cabin 6')).toBeVisible();
   await button(page,'Start ride').tap();
   await hold('Faster',850);
   await expect(progress).not.toHaveAttribute('value','0');
@@ -401,7 +406,7 @@ test('all four rides react to gameplay controls on a compact phone',async({page,
 test('universal opening letter and 360 finger navigation via screen or trackpad', async ({page,context}) => {
   await page.goto('/');
   await expect(page.getByText('A Magical Experience')).toBeVisible();
-  await expect(page.getByText(/For Bhavna/i)).toHaveCount(0);
+  await expect(page.getByText(/For Wonderlaand/i)).toHaveCount(0);
   await button(page,'Tap to open').tap();
   await button(page,'Enter Birthday Wonderland').tap();
   await expect(page.locator('.world canvas')).toBeVisible({timeout:30000});

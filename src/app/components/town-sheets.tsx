@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { birthday, discoveries, places, vehicles } from '../../game/config';
+import { getVisitorId, useMultiplayer } from '../../game/multiplayer';
 import { dinnerMenu } from '../../game/meals';
 import { journeyStop, journeyStops, journeyTotal, waypoint } from '../../game/journey';
 import { distance, travelTo, visitJourney, type Point } from '../../game/navigation';
@@ -13,10 +14,31 @@ type Props = {
   close:()=>void; menu:(name:string)=>void; onVolume:(value:number)=>void;
   pickCar:(index:number)=>void; full:()=>void; returnToInvitation:()=>void; activate:(id:string)=>void;
   resetCar:()=>void; joinParade:()=>void; watchParade:()=>void; cakeCut:()=>void; syncFilm:(fn:()=>void)=>void;
+  parkOnly?:boolean;
 };
 
-export function TownSheets({state,position,seconds,volume,close,menu,onVolume,pickCar,full,returnToInvitation,activate,resetCar,joinParade,watchParade,cakeCut,syncFilm}:Props) {
+type WishlistItem={id:number;title:string;icon:string;note:string;claimedBy:string;claimedById:string;claimedAt:number};
+
+export function TownSheets({state,position,seconds,volume,close,menu,onVolume,pickCar,full,returnToInvitation,activate,resetCar,joinParade,watchParade,cakeCut,syncFilm,parkOnly=false}:Props) {
   const panel=state.panel;
+  const partySlug=useMultiplayer(s=>s.partySlug);
+  const guestName=useMultiplayer(s=>s.guestName);
+  const [wishlist,setWishlist]=useState<WishlistItem[]>([]);
+  const [wishError,setWishError]=useState('');
+  const [wishBusy,setWishBusy]=useState<number|null>(null);
+  useEffect(()=>{
+    if(panel!=='wishlist'||!partySlug)return;
+    let active=true;
+    const load=()=>{
+      fetch('/api/party/'+encodeURIComponent(partySlug)+'/wishlist',{cache:'no-store'})
+        .then(r=>r.ok?r.json():null)
+        .then(data=>{if(active&&data&&Array.isArray(data.items)){setWishlist(data.items);setWishError('');}})
+        .catch(()=>{});
+    };
+    load();
+    const timer=setInterval(load,2500);
+    return ()=>{active=false;clearInterval(timer);};
+  },[panel,partySlug]);
   if(!panel||state.show||state.surprise)return null;
   const stop=journeyStop(state.step);
   const phaseLabel=state.phase.toLowerCase()+' '+Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
@@ -52,13 +74,14 @@ export function TownSheets({state,position,seconds,volume,close,menu,onVolume,pi
   }
   if(panel==='map'){
     const target=waypoint(state);
-    return sheet('Town map',<MapStops state={state} position={position} target={target} close={close}/>,true);
+    return sheet(parkOnly?'Park map':'Town map',<MapStops state={state} position={position} target={target} close={close} parkOnly={parkOnly}/>,true);
   }
   if(panel==='town'){
     const carNear=distance(car,liveView)<4&&car.parked;
     const commands=[
       [state.driving?'driving':'garage-link',state.driving?'Driving options':'Toy car garage','car'],
       ['sky','Fireworks & daylight','spark'],
+      ['treasures','Gems & keepsakes','gift'],
       ['discoveries','Discoveries','star'],
       ['parade','Birthday parade','parade'],
       ['controls','How to play','compass'],
@@ -74,7 +97,8 @@ export function TownSheets({state,position,seconds,volume,close,menu,onVolume,pi
     if(state.ride)commands.unshift(['ride-options','Ride options','ride']);
     if(state.chairs)commands.unshift(['dinner','Dinner table','dinner']);
     if(carNear&&!state.driving)commands.unshift(['parked','Drive parked car','car']);
-    return sheet('Wonderland',<div className="menu-list">{commands.map(([id,text,icon])=><button key={id} onClick={()=>{
+    const shown=parkOnly?commands.filter(([id])=>!['garage-link','discoveries','route-plaza','route-dinner','route-cinema','route-animals'].includes(id)):commands;
+    return sheet(parkOnly?'Amusement park':'Wonderland',<div className="menu-list">{shown.map(([id,text,icon])=><button key={id} onClick={()=>{
       if(id==='garage-link'){
         if(state.near==='garage')menu('garage');
         else {travelTo(places.find(place=>place.id==='garage')!);close();}
@@ -145,18 +169,69 @@ export function TownSheets({state,position,seconds,volume,close,menu,onVolume,pi
           const controlSide=event.target.value==='right'?'right':'left';
           clearInput();
           useGame.setState({controlSide});
-          try{localStorage.setItem('bhavna-joystick-side',controlSide);}catch{}
+          try{localStorage.setItem('wonderlaand-joystick-side',controlSide);}catch{}
         }}><option value="left">Left</option><option value="right">Right</option></select></label>
         <label>Driving controls <select value={state.oneThumbDrive?'one-thumb':'pedals'} onChange={event=>{
           const oneThumbDrive=event.target.value==='one-thumb';
           clearInput();
           useGame.setState({oneThumbDrive});
-          try{localStorage.setItem('bhavna-driving-controls',oneThumbDrive?'one-thumb':'pedals');}catch{}
+          try{localStorage.setItem('wonderlaand-driving-controls',oneThumbDrive?'one-thumb':'pedals');}catch{}
         }}><option value="pedals">Joystick and pedals</option><option value="one-thumb">One-thumb joystick</option></select></label>
         <label>Reduced motion <input type="checkbox" checked={state.reduced} onChange={event=>useGame.setState({reduced:event.target.checked})}/></label>
         <label>Third-person walking <input type="checkbox" checked={state.third} onChange={event=>useGame.setState({third:event.target.checked})}/></label>
       </div>
-      <div className="sheet-actions"><button onClick={full}>Toggle fullscreen</button><button onClick={returnToInvitation}>Return to invitation</button></div>
+      <div className="sheet-actions"><a className="primary" href="/config">Configure Wonderland</a><button onClick={full}>Toggle fullscreen</button><button onClick={returnToInvitation}>Return to invitation</button></div>
+    </>);
+  }
+  if(panel==='wishlist'){
+    const myId=getVisitorId();
+    const toggleGift=async(item:WishlistItem,action:'claim'|'unclaim')=>{
+      if(!partySlug)return;
+      setWishBusy(item.id);setWishError('');
+      try{
+        const res=await fetch('/api/party/'+encodeURIComponent(partySlug)+'/wishlist',{
+          method:'PATCH',
+          headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({id:item.id,action,visitorId:myId,name:(guestName||'').trim()||'Guest'}),
+        });
+        const data=await res.json().catch(()=>({}));
+        if(Array.isArray(data.items))setWishlist(data.items);
+        if(!res.ok)setWishError(data.error||'Could not update gift.');
+      }catch{setWishError('Could not update gift.');}
+      finally{setWishBusy(null);}
+    };
+    return sheet('Party Wishlist Center',<>
+      <p>Choose a gift you want to bring for {birthday.name}. Everyone in the party can see what has been picked!</p>
+      <label style={{display:'flex',gap:'8px',alignItems:'center',margin:'8px 0 12px'}}>
+        <span>Your name</span>
+        <input type="text" maxLength={30} placeholder="Guest" value={guestName} onChange={e=>{
+          const v=e.target.value;
+          useMultiplayer.setState({guestName:v});
+          try{localStorage.setItem('wonderlaand-guest-name',v);}catch{}
+        }} style={{flex:1,padding:'6px 10px',borderRadius:'8px',border:'1px solid rgba(135,37,77,.28)'}}/>
+      </label>
+      {wishError&&<p role="alert" style={{color:'#c81e4a',margin:'0 0 8px'}}>{wishError}</p>}
+      {wishlist.length===0?<p>The host has not added any wishlist gifts yet.</p>:<div style={{display:'grid',gap:'8px',maxHeight:'45vh',overflowY:'auto'}}>
+        {wishlist.map(item=>{
+          const mine=item.claimedById===myId&&!!item.claimedBy;
+          const taken=!!item.claimedBy&&!mine;
+          return <div key={item.id} style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:'10px',padding:'8px 10px',borderRadius:'10px',background:'rgba(255,255,255,.7)',border:'1px solid rgba(135,37,77,.18)'}}>
+            <div style={{display:'flex',alignItems:'center',gap:'8px',minWidth:0}}>
+              <span style={{fontSize:'1.4rem'}}>{item.icon}</span>
+              <div>
+                <strong>{item.title}</strong>
+                {item.note&&<div style={{fontSize:'.82rem',opacity:.8}}>{item.note}</div>}
+                <div style={{fontSize:'.8rem',fontWeight:600,color:item.claimedBy?'#157347':'#6c757d'}}>
+                  {mine?`Chosen by you (${item.claimedBy})`:taken?`Chosen by ${item.claimedBy}`:'Available'}
+                </div>
+              </div>
+            </div>
+            {mine?<button type="button" disabled={wishBusy===item.id} onClick={()=>void toggleGift(item,'unclaim')}>{wishBusy===item.id?'…':'Unclaim'}</button>
+            :taken?<span style={{fontSize:'.82rem',opacity:.7}}>Taken</span>
+            :<button type="button" className="primary" disabled={wishBusy===item.id} onClick={()=>void toggleGift(item,'claim')}>{wishBusy===item.id?'…':'Choose'}</button>}
+          </div>;
+        })}
+      </div>}
     </>);
   }
   if(panel==='discoveries'){
@@ -214,10 +289,11 @@ export function TownSheets({state,position,seconds,volume,close,menu,onVolume,pi
   return null;
 }
 
-function MapStops({state,position,target,close}:{state:Game;position:Point;target:string;close:()=>void}) {
+function MapStops({state,position,target,close,parkOnly=false}:{state:Game;position:Point;target:string;close:()=>void;parkOnly?:boolean}) {
   const [query,setQuery]=useState('');
   const term=query.trim().toLowerCase();
   const matches=places.filter(place=>{
+    if(parkOnly&&place.world!=='park')return false;
     const name=place.name.toLowerCase();
     return name.includes(term)||place.id==='animals'&&'penguin playground'.includes(term);
   });

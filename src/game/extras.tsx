@@ -1,3 +1,4 @@
+import { birthdayText } from './config';
 import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
 import * as T from 'three';
@@ -35,7 +36,7 @@ export function ParkGate({activate}:{activate:()=>void}) {
 const markers = [
   ['dinner','🍽  Dinner →',-4.3,6.1], ['gate','🎡  Birthday Park →',5.5,8.2], ['cake','🎂  Make a Wish →',3.8,-7],
   ['cinema','🎬  Movie Night →',-3.8,-16], ['garage','🚗  Toy Cars →',7.6,15], ['animals','🐧  Animal Friends →',9.2,5.1],
-  ['plaza','🎁  Mystery Gift ←',5.5,9.7], ['plaza','🎁  Bhavna’s Surprise ←',15.8,-10.9], ['plaza','🎁  Bhavna’s Surprise ←',32.2,9.7], ['castle','🏰  Castle →',65,-13], ['parade','🎉  Parade →',66.5,-4.8],
+  ['plaza','🎁  Mystery Gift ←',5.5,9.7], ['plaza','🎁  {{name}}’s Surprise ←',15.8,-10.9], ['plaza','🎁  {{name}}’s Surprise ←',32.2,9.7], ['castle','🏰  Castle →',65,-13], ['parade','🎉  Parade →',66.5,-4.8],
 ] as const;
 const chevron = new T.Shape();
 chevron.moveTo(0,.62);
@@ -123,7 +124,7 @@ export function Wayfinding() {
       useGame.setState({ destination: id });
     }}>
       <Tube a={[0,0,0]} b={[0,1.5,0]} r={.055} c="#e0954f"/>
-      <Sign text={text} p={[0,1.45,.1]} width={2.48} navigation fadeNear={1.65} color="#793a9c" font="bold 48px Georgia"/>
+      <Sign text={birthdayText(text)} p={[0,1.45,.1]} width={2.48} navigation fadeNear={1.65} color="#793a9c" font="bold 48px Georgia"/>
     </group>)}
     <instancedMesh ref={trail} args={[undefined,undefined,arrowCount]} count={0} frustumCulled={false}>
       <shapeGeometry args={[chevron]}/><meshBasicMaterial side={T.DoubleSide} toneMapped={false}/>

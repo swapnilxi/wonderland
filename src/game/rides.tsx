@@ -31,7 +31,8 @@ function Horse({color}:{color:string}) {
 export function Ride({p,activate}:{p:Place;activate:()=>void}) {
   const moving=useRef<T.Group>(null);
   const cabin=useRef<T.Group[]>([]);
-  const motion=useRef({ session:-1,turns:0,time:0,speed:0,spin:0,spinSpeed:0,hop:0,hopStart:-1,reportAt:0 });
+  const occupiedCabin=useGame(s=>p.id==='wheel'&&s.ride==='wheel'&&!s.external?s.cabin:-1);
+  const motion=useRef({ session:-1,turns:0,time:0,speed:0,spin:0,spinSpeed:0,hop:0,hopStart:-1,lookAngle:0,reportAt:0 });
   const vectors=useMemo(()=>({ point:new T.Vector3(), tangent:new T.Vector3(), ahead:new T.Vector3() }),[]);
   const rails=useMemo(()=>p.id==='coaster'?[-0.31,0.31].map(offset=>new T.CatmullRomCurve3(coaster.getSpacedPoints(110).slice(0,-1).map((point,i)=>{
     const tangent=coaster.getTangentAt(i/110);
@@ -43,7 +44,7 @@ export function Ride({p,activate}:{p:Place;activate:()=>void}) {
     const active=state.ride===p.id;
     const m=motion.current;
     if(active&&m.session!==state.rideSession){
-      Object.assign(m,{session:state.rideSession,turns:0,time:0,speed:0,spin:0,spinSpeed:0,hop:0,hopStart:-1,reportAt:0});
+      Object.assign(m,{session:state.rideSession,turns:0,time:0,speed:0,spin:0,spinSpeed:0,hop:0,hopStart:-1,lookAngle:0,reportAt:0});
     }
     const now=performance.now();
     const dt=Math.min(delta,.067)*(state.reduced?.62:1);
@@ -68,8 +69,11 @@ export function Ride({p,activate}:{p:Place;activate:()=>void}) {
       moving.current.rotation.z=-angle;
       if(active){
         const [x,y]=wheelPt(spoke[state.cabin]+angle,5.2);
-        eye.set(p.x+x,6.1+y+.13,p.z+.61);
-        look.set(p.x+x,6.1+y-.75,p.z+17);
+        // Keep the rider's eye ahead of the front rail and roof edge.
+        eye.set(p.x+x,6.1+y+.42,p.z+1.72);
+        ridePose.seat.set(p.x+x,6.1+y-.48,p.z+.18);
+        m.lookAngle=T.MathUtils.damp(m.lookAngle,state.wheelView*1.15,5.5,dt);
+        look.set(eye.x+Math.sin(m.lookAngle)*12,eye.y-.5,eye.z+Math.cos(m.lookAngle)*12);
       }
     }
     if(p.id==='coaster'){
@@ -115,21 +119,24 @@ export function Ride({p,activate}:{p:Place;activate:()=>void}) {
         const index=carousel?state.horse:0;
         const bearing=angles[index]-angle;
         const seat=cabin.current[index];
-        eye.set(p.x+Math.cos(bearing)*r,(seat?.position.y??.27)+(carousel?1.35:1.16),p.z+Math.sin(bearing)*r);
         const facing=carousel?Math.PI/2-bearing:-m.spin;
+        const forward=carousel?.38:0;
+        eye.set(p.x+Math.cos(bearing)*r+Math.sin(facing)*forward,(seat?.position.y??.27)+(carousel?1.64:1.16),p.z+Math.sin(bearing)*r+Math.cos(facing)*forward);
         look.set(eye.x+Math.sin(facing)*5,eye.y-.13,eye.z+Math.cos(facing)*5);
       }
     }
     if(active){
-      ridePose.seat.copy(eye);
-      ridePose.seat.y-=.72;
+      if(p.id!=='wheel'){
+        ridePose.seat.copy(eye);
+        ridePose.seat.y-=.72;
+      }
       ridePose.heading=Math.atan2(look.x-eye.x,look.z-eye.z);
       if(state.external){
         const width=p.id==='wheel'?6.9:p.id==='coaster'?8.1:5.15;
         const aspect=camera instanceof T.PerspectiveCamera?camera.aspect:1;
         const distance=Math.max(11,width/(Math.max(.35,aspect)*.58));
-        eye.set(p.x+distance*.3,p.id==='wheel'?8.3:p.id==='coaster'?8.5:5,p.z+distance);
-        look.set(p.x,p.id==='wheel'?6.1:p.id==='coaster'?3.7:1.75,p.z);
+        eye.set(p.x+distance*(p.id==='wheel'?.78:.3),p.id==='wheel'?8.1:p.id==='coaster'?8.5:5,p.z+distance*(p.id==='wheel'?.88:1));
+        look.set(p.x,p.id==='wheel'?6.2:p.id==='coaster'?3.7:1.75,p.z);
       }
       ridePose.id=p.id;
       const laps=Math.floor(m.turns);
@@ -145,7 +152,7 @@ export function Ride({p,activate}:{p:Place;activate:()=>void}) {
         }
       }
     }
-  });
+  },-1);
   return <group position={[p.x,0,p.z]}>
     <group onClick={e=>{e.stopPropagation();activate();}}>
       {p.id==='wheel'&&<>
@@ -156,7 +163,7 @@ export function Ride({p,activate}:{p:Place;activate:()=>void}) {
           <Ball s={[0.56,0.56,0.34]} c="#ffd632"/>
           {spoke.map((a,i)=><group key={a}><Tube a={[0,0,0]} b={wheelPt(a,5.2)} r={0.065} c="#ffd632"/><Glow p={wheelPt(a,4.9)} c={birthday.colors[i%8]}/></group>)}
         </group>
-        {spoke.map((a,i)=><group key={a} ref={e=>{if(e)cabin.current[i]=e;}}><Box p={[0,-0.32,0]} s={[1.2,0.78,0.93]} c={birthday.colors[i%8]} r={.24}/><Ball p={[0,.26,0]} s={[.66,.27,.53]} c="#fff4dc"/>{[-.52,.52].map(x=><Tube key={x} a={[x,-.19,.31]} b={[x,.22,.31]} r={.045} c="#ffd632"/>)}</group>)}
+        {spoke.map((a,i)=><group key={a} ref={e=>{if(e)cabin.current[i]=e;}}><Box p={[0,-0.32,0]} s={[1.2,0.78,0.93]} c={birthday.colors[i%8]} r={.24}/><Ball p={[0,.26,0]} s={[.66,.27,.53]} c="#fff4dc"/>{i!==occupiedCabin&&<>{[-.52,.52].map(x=><Tube key={x} a={[x,-.22,1.05]} b={[x,-.06,1.05]} r={.045} c="#ffd632"/>)}<Tube a={[-.58,-.06,1.05]} b={[.58,-.06,1.05]} r={.04} c="#ffd632"/></>}</group>)}
       </>}
       {p.id==='coaster'&&<>
         {rails.map((rail,i)=><mesh key={i}><tubeGeometry args={[rail,128,.1,7,true]}/><meshStandardMaterial color={i?'#ffd632':'#ff414d'}/></mesh>)}

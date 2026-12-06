@@ -112,7 +112,7 @@ export const houses: HouseDef[] = [
     shopkeeperSkin: '#c9825c',
     offers: [
       { id: 'frost-cupcake', label: 'Strawberry Cupcake', emoji: '🧁', message: 'Frosted a Strawberry Cupcake with heart sprinkles!', effect: 'heart', chime: 'discover' },
-      { id: 'mini-cake', label: 'Decorate Mini Cake', emoji: '🎂', message: 'Decorated a mini Birthday Cake for Bhavna!', effect: 'confetti', chime: 'celebrate' },
+      { id: 'mini-cake', label: 'Decorate Mini Cake', emoji: '🎂', message: 'Decorated a mini Birthday Cake for {{name}}!', effect: 'confetti', chime: 'celebrate' },
       { id: 'warm-pastry', label: 'Honey Croissant', emoji: '🥐', message: 'Enjoyed a warm golden Honey Croissant!', effect: 'spark', chime: 'toast' },
     ],
   },
@@ -227,7 +227,7 @@ export const houses: HouseDef[] = [
     offers: [
       { id: 'gold-crown', label: 'Craft Paper Crown', emoji: '👑', message: 'Crafted a glittering Golden Birthday Crown!', effect: 'spark', chime: 'celebrate' },
       { id: 'party-mask', label: 'Paint Party Mask', emoji: '🎭', message: 'Painted a colorful Masquerade Mask!', effect: 'confetti', chime: 'discover' },
-      { id: 'wish-card', label: 'Paint Wish Card', emoji: '🎨', message: 'Painted a handmade Birthday Card for Bhavna!', effect: 'heart', chime: 'toast' },
+      { id: 'wish-card', label: 'Paint Wish Card', emoji: '🎨', message: 'Painted a handmade Birthday Card for {{name}}!', effect: 'heart', chime: 'toast' },
     ],
   },
   {
@@ -284,7 +284,7 @@ export const houses: HouseDef[] = [
     offers: [
       { id: 'polaroid', label: 'Snap Party Polaroid', emoji: '📸', message: 'Snapped a glowing Wonderland Polaroid!', effect: 'spark', chime: 'celebrate' },
       { id: 'party-pin', label: 'Collect Star Pin', emoji: '📌', message: 'Collected a shiny Birthday Star Pin!', effect: 'confetti', chime: 'discover' },
-      { id: 'postcard', label: 'Stamp Postcard', emoji: '💌', message: 'Stamped a keepsake Bhavna’s Wonderland Postcard!', effect: 'heart', chime: 'toast' },
+      { id: 'postcard', label: 'Stamp Postcard', emoji: '💌', message: 'Stamped a keepsake {{name}}’s Wonderland Postcard!', effect: 'heart', chime: 'toast' },
     ],
   },
 ];
