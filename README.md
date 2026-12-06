@@ -1,4 +1,4 @@
-# Wonderlaand
+# Wonderland
 
 A sealed birthday letter opens into a connected 3D toy town. Enter through the main gate to follow the birthday journey, or choose **Explore freely** at the ticket.
 
