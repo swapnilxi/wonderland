@@ -2,7 +2,7 @@
 import { useEffect,useState,type FormEvent } from 'react';
 import { defaultSettings,validateSettings,type WonderlandSettings } from '../../game/settings';
 
-type OwnerState={storageReady:boolean;initialized:boolean;signedIn:boolean;host?:{id?:number;username:string;slug:string;passcode?:string}|null};
+type OwnerState={storageReady:boolean;initialized:boolean;signedIn:boolean;googleEnabled?:boolean;host?:{id?:number;username:string;slug:string;passcode?:string}|null};
 type WishlistItem={id:number;title:string;icon:string;note:string;claimedBy:string;claimedById:string;claimedAt:number};
 const wishlistIcons=['🎁','🎂','💐','📚','🎧','🕯️','☕','🧸','💍','🎨','📷','🎮'];
 export default function ConfigPage(){
@@ -31,8 +31,13 @@ export default function ConfigPage(){
  useEffect(()=>{
   const fragment=new URLSearchParams(location.hash.slice(1));
   setSetupKey(fragment.get('setup')||'');
+  const err=new URLSearchParams(location.search).get('error');
   history.replaceState(null,'',location.pathname);
-  void load();
+  void load().then(()=>{
+   if(err==='google-not-configured'){setFailed(true);setMessage('Google sign-in needs GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in environment variables.');}
+   else if(err==='google-unverified'){setFailed(true);setMessage('Please use a verified Google account.');}
+   else if(err){setFailed(true);setMessage('Google sign-in could not be completed. Please retry.');}
+  });
  },[]);
  useEffect(()=>{
   if(!owner?.signedIn)return;
@@ -99,6 +104,12 @@ export default function ConfigPage(){
       <button type="button" role="tab" aria-selected={authMode==='signup'} className={authMode==='signup'?'primary':''} onClick={()=>{setAuthMode('signup');setMessage('');setFailed(false);}}>Sign up</button>
      </div>
      <h2>{authMode==='signup'?'Create owner account':'Owner sign-in'}</h2>
+     {owner.googleEnabled&&<div style={{marginBottom:'14px'}}>
+      <a href="/api/auth/google" className="primary" style={{display:'flex',alignItems:'center',justifyContent:'center',gap:'8px',textDecoration:'none',padding:'10px 14px',borderRadius:'10px',width:'100%',boxSizing:'border-box'}}>
+       <span>Continue with Google</span>
+      </a>
+      <div style={{textAlign:'center',margin:'10px 0 4px',fontSize:'.85rem',opacity:.65}}>or use username &amp; password</div>
+     </div>}
      <label>Username<input type="text" autoComplete="username" maxLength={128} required value={username} onChange={event=>setUsername(event.target.value)}/></label>
      <label>{authMode==='signup'?'Choose a password':'Password'}<input type="password" autoComplete={authMode==='signup'?'new-password':'current-password'} minLength={1} maxLength={128} required value={password} onChange={event=>setPassword(event.target.value)}/></label>
      {authMode==='signup'&&<label>Confirm password<input type="password" autoComplete="new-password" minLength={1} maxLength={128} required value={confirm} onChange={event=>setConfirm(event.target.value)}/></label>}

@@ -7,10 +7,11 @@ export const runtime='nodejs';
 export const dynamic='force-dynamic';
 export async function GET(request:NextRequest){
  try{
-  if(!storageReady())return NextResponse.json({storageReady:false,initialized:false,signedIn:false,host:null});
+  const googleEnabled=!!(process.env.GOOGLE_CLIENT_ID&&process.env.GOOGLE_CLIENT_SECRET);
+  if(!storageReady())return NextResponse.json({storageReady:false,initialized:false,signedIn:false,host:null,googleEnabled});
   await configDatabase();
   const session=getSession(request);
-  return NextResponse.json({storageReady:true,initialized:true,signedIn:!!session,host:session?{id:session.hostId,username:session.username,slug:session.slug}:null},{headers:{'Cache-Control':'no-store'}});
+  return NextResponse.json({storageReady:true,initialized:true,signedIn:!!session,host:session?{id:session.hostId,username:session.username,slug:session.slug}:null,googleEnabled},{headers:{'Cache-Control':'no-store'}});
  }catch(error){return NextResponse.json({error:sessionError(error)},{status:503});}
 }
 function sessionError(error:unknown){
