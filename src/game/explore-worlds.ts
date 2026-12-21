@@ -41,6 +41,17 @@ export const worldPresets:{label:string;world:Omit<ExploreWorld,'seed'>}[]=[
  {label:'Sunset Oasis',world:{name:'Sunset Oasis',description:'Golden arches across warm desert dunes.',biome:'desert',feature:'arches',style:'toy',atmosphere:'sunset',density:'calm',sky:'#f4a261',ground:'#e9c46a',accent:'#7209b7'}},
  {label:'Starlight Reef',world:{name:'Starlight Reef',description:'Crystal islands floating over calm waters.',biome:'ocean',feature:'crystals',style:'toy',atmosphere:'aurora',density:'lively',sky:'#0f172a',ground:'#0e7490',accent:'#f472b6'}},
 ];
+export function toWorldSlug(name:string,fallback='world'){
+ const normalize=(value:string)=>value
+  .normalize('NFKD')
+  .replace(/[\u0300-\u036f]/g,'')
+  .toLowerCase()
+  .replace(/[^a-z0-9]+/g,'-')
+  .replace(/^-+|-+$/g,'')
+  .slice(0,48)
+  .replace(/-+$/g,'');
+ return normalize(name)||normalize(fallback)||'world';
+}
 export function normalizeWorld(value:unknown,index:number,prompt:string,selectedStyle:WorldStyle='toy'):ExploreWorld{
  const fallback=createWorld(index,prompt,selectedStyle);
  if(!value||typeof value!=='object')return fallback;

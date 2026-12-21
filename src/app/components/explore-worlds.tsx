@@ -1,4 +1,5 @@
 'use client';
+import dynamic from 'next/dynamic';
 import {Canvas,useFrame,useThree} from '@react-three/fiber';
 import {OrbitControls,Stars} from '@react-three/drei';
 import {useCallback,useEffect,useMemo,useRef,useState,type CSSProperties,type FormEvent} from 'react';
@@ -8,6 +9,8 @@ import {atmospheres,biomes,createWorld,densities,features,worldPresets,type Expl
 import {getVisitorId,useMultiplayer} from '../../game/multiplayer';
 import {Character} from '../../game/models';
 import {worldActivities,worldActivityTheme,type WorldActivity} from '../../game/exploration-activities';
+
+const ChristmasVillageExperience=dynamic(()=>import('./christmas-village-world').then(m=>m.ChristmasVillageExperience),{ssr:false});
 
 function scatter(seed:number,count:number){
  let n=seed||1;
@@ -120,12 +123,12 @@ function ActivityMarker({spot,accent,done,onAction}:{spot:WorldActivity;accent:s
  </group>;
 }
 
-function WorldScene({world,autoRotate,entered,activities,completed,onMove,onAction}:{world:ExploreWorld;autoRotate:boolean;entered:boolean;activities:WorldActivity[];completed:string[];onMove:(x:number,z:number,yaw:number)=>void;onAction:(id:string)=>void}){
+function WorldScene({world,autoRotate,entered,paused,activities,completed,onMove,onAction}:{world:ExploreWorld;autoRotate:boolean;entered:boolean;paused?:boolean;activities:WorldActivity[];completed:string[];onMove:(x:number,z:number,yaw:number)=>void;onAction:(id:string)=>void}){
  const count=world.density==='calm'?75:world.density==='dense'?145:105;
  const objects=useMemo(()=>scatter(world.seed,count).filter(item=>activities.every(spot=>Math.hypot(item.x-spot.x,item.z-spot.z)>5)),[world.seed,count,activities]);
  const dark=world.atmosphere==='night'||world.atmosphere==='aurora'||world.biome==='space';
  const sunset=world.atmosphere==='sunset';
- return <Canvas key={world.seed+'-'+world.density} aria-label={'Three-dimensional scene: '+world.name} camera={{position:[23,23,36],fov:55,near:.1,far:280}} dpr={[.7,1.5]} gl={{antialias:true}}>
+ return <Canvas frameloop={paused?'never':'always'} key={world.seed+'-'+world.density} aria-label={'Three-dimensional scene: '+world.name} camera={{position:[23,23,36],fov:55,near:.1,far:280}} dpr={[.7,1.5]} gl={{antialias:true}}>
   <color attach="background" args={[world.sky]}/><fog attach="fog" args={[world.sky,90,205]}/>
   <ambientLight intensity={dark?.85:sunset?1.2:1.55}/>
   <directionalLight position={[8,15,6]} intensity={dark?1.6:sunset?2.4:2.25} color={sunset?'#ffae7a':dark?'#bfd7ff':'#fff2d8'}/>
@@ -162,12 +165,15 @@ function WorldScene({world,autoRotate,entered,activities,completed,onMove,onActi
 
 type SavedWorld={id:string;partySlug:string;creatorName:string;creatorId:string;world:ExploreWorld;createdAt:number;updatedAt:number};
 
-export function ExploreWorlds({partySlug='',onExit,initialStyle='toy',initialWorld}:{partySlug?:string;onExit?:()=>void;initialStyle?:WorldStyle;initialWorld?:ExploreWorld}){
+export function ExploreWorlds({partySlug='',onExit,initialStyle='toy',initialWorld,initialSavedId='',initialLookupId='',initialPublishedId=''}:{partySlug?:string;onExit?:()=>void;initialStyle?:WorldStyle;initialWorld?:ExploreWorld;initialSavedId?:string;initialLookupId?:string;initialPublishedId?:string}){
  const guestName=useMultiplayer(s=>s.guestName);
  const [world,setWorld]=useState(()=>initialWorld??createWorld(1,'',initialStyle));
  const [style,setStyle]=useState<WorldStyle>(initialWorld?.style??initialStyle);
  const [count,setCount]=useState(1);
  const [entered,setEntered]=useState(false);
+ const [visitedVillage,setVisitedVillage]=useState(false);
+ const villageVisible=entered&&world.style==='christmas';
+ useEffect(()=>{if(villageVisible)setVisitedVillage(true);},[villageVisible]);
  const [autoRotate,setAutoRotate]=useState(true);
  const [prompt,setPrompt]=useState('');
  const [promptOpen,setPromptOpen]=useState(false);
@@ -175,7 +181,8 @@ export function ExploreWorlds({partySlug='',onExit,initialStyle='toy',initialWor
  const [galleryOpen,setGalleryOpen]=useState(false);
  const [savedWorlds,setSavedWorlds]=useState<SavedWorld[]>([]);
  const [saving,setSaving]=useState(false);
- const [savedId,setSavedId]=useState('');
+ const [savedId,setSavedId]=useState(initialSavedId);
+ const publishedId=world===initialWorld?initialPublishedId:'';
  const [statusNote,setStatusNote]=useState('');
  const [guestKey,setGuestKey]=useState('');
  const [keyOpen,setKeyOpen]=useState(false);
@@ -219,19 +226,37 @@ export function ExploreWorlds({partySlug='',onExit,initialStyle='toy',initialWor
  const destination=nearest??{id:'finale',x:0,z:0,label:'World heart',action:'Celebrate this world',icon:'✦'};
  const destinationDistance=Math.round(Math.hypot(destination.x-position.x,destination.z-position.z));
  const destinationAngle=Math.atan2(destination.x-position.x,-(destination.z-position.z))-position.yaw;
+ const basePathRef=useRef<string>('');
  useEffect(()=>{
-  if(savedId){setWorldLink(location.origin+'/world?id='+encodeURIComponent(savedId));return;}
+  if(!basePathRef.current)basePathRef.current=location.pathname+location.search;
+  const linkedId=savedId||publishedId;
+  if(linkedId){
+   setWorldLink(location.origin+'/world/'+encodeURIComponent(linkedId));
+   if(entered&&location.pathname==='/')window.history.replaceState(null,'','/world/'+encodeURIComponent(linkedId)+location.search);
+   return;
+  }
+  if(entered&&world.style==='christmas'){
+   setWorldLink(location.origin+'/world/christmas-village');
+   if(location.pathname==='/'||location.pathname==='/christmas')window.history.replaceState(null,'','/world/christmas-village'+location.search);
+   return;
+  }
   setWorldLink(location.origin+'/world?scene='+encodeURIComponent(JSON.stringify(world)));
- },[world,savedId]);
+  if(!entered&&basePathRef.current&&basePathRef.current.startsWith('/?')===false&&basePathRef.current==='/'&&location.pathname.startsWith('/world/christmas-village')){
+   window.history.replaceState(null,'',basePathRef.current);
+  }
+ },[world,savedId,publishedId,entered]);
  useEffect(()=>{
-  const id=new URLSearchParams(location.search).get('id')?.trim();
+  const id=new URLSearchParams(location.search).get('id')?.trim()||initialLookupId.trim();
   if(id){
    fetch('/api/worlds?id='+encodeURIComponent(id),{cache:'no-store'})
-    .then(r=>r.ok?r.json():null)
-    .then(data=>{if(data?.world){setWorld(data.world);setStyle(data.world.style);setSavedId(id);}})
+    .then(async r=>{const data=await r.json().catch(()=>null);return {ok:r.ok,data};})
+    .then(({ok,data})=>{
+     if(ok&&data?.world){setWorld(data.world);setStyle(data.world.style);setSavedId(id);}
+     else if(initialLookupId&&data?.error){setError(String(data.error));}
+    })
     .catch(()=>{});
   }
- },[]);
+ },[initialLookupId]);
  const loadGallery=async()=>{
   try{
    const res=await fetch('/api/worlds'+(partySlug?'?party='+encodeURIComponent(partySlug):''),{cache:'no-store'});
@@ -293,10 +318,10 @@ export function ExploreWorlds({partySlug='',onExit,initialStyle='toy',initialWor
   finally{setBusy(false);}
  }
  const myId=getVisitorId();
- return <main id="main" className="explore-worlds" style={{'--world-sky':world.sky} as CSSProperties}>
-  <div className="explore-canvas"><WorldScene world={world} autoRotate={autoRotate} entered={entered} activities={activities} completed={completed} onMove={onMove} onAction={onAction}/></div>
-  <header className="explore-header"><div className="explore-nav">{entered?<button type="button" className="explore-back" onClick={()=>setEntered(false)}>← Exit world</button>:onExit&&<button type="button" className="explore-back" onClick={onExit}>← Back to Wonderland</button>}<a href="/birthday">Birthday</a><a href="/park">Park</a><a href="/christmas">Christmas</a><a href="/cyberpunk">Cyberpunk</a></div>{entered?<span className="explore-badge">{world.name} · Walking inside</span>:<button type="button" className="explore-badge" onClick={()=>setAutoRotate(r=>!r)} style={{cursor:'pointer'}}>{autoRotate?'⟳ Auto-orbit on':'⟳ Auto-orbit off'}</button>}</header>
-  {!entered&&<section className="explore-card" aria-live="polite"><small>WORLD {count} · {savedId?'Saved #'+savedId:source==='ai'?'AI assisted':'Made with code'}{statusNote?' · '+statusNote:''}</small><h1>{world.name}</h1><p>{world.description}</p>
+ return <><main id={villageVisible?undefined:'main'} className="explore-worlds" inert={villageVisible} style={{'--world-sky':world.sky,visibility:villageVisible?'hidden':undefined} as CSSProperties}>
+  <div className="explore-canvas"><WorldScene world={world} autoRotate={autoRotate} entered={entered&&!villageVisible} paused={villageVisible} activities={activities} completed={completed} onMove={onMove} onAction={onAction}/></div>
+  <header className="explore-header"><div className="explore-nav">{entered?<button type="button" className="explore-back" onClick={()=>setEntered(false)}>← Exit world</button>:onExit&&<button type="button" className="explore-back" onClick={onExit}>← Back to Wonderland</button>}<a href="/birthday">Birthday</a><a href="/park">Park</a><a href="/world/christmas-village">Christmas</a><a href="/cyberpunk">Cyberpunk</a></div>{entered?<span className="explore-badge">{world.name} · Walking inside</span>:<button type="button" className="explore-badge" onClick={()=>setAutoRotate(r=>!r)} style={{cursor:'pointer'}}>{autoRotate?'⟳ Auto-orbit on':'⟳ Auto-orbit off'}</button>}</header>
+  {!entered&&<section className="explore-card" aria-live="polite"><small>WORLD {count} · {savedId?'Saved #'+savedId:publishedId?'Published #'+publishedId:source==='ai'?'AI assisted':'Made with code'}{statusNote?' · '+statusNote:''}</small><h1>{world.name}</h1><p>{world.description}</p>
    <label className="explore-style">World style<select value={style} onChange={event=>{const selected=event.target.value as WorldStyle;setStyle(selected);setWorld(w=>({...w,style:selected}));}}><option value="toy">Toy world</option><option value="christmas">Christmas world</option><option value="cyberpunk">Cyberpunk world</option></select></label>
    <div className="explore-actions">
     <button className="primary" type="button" onClick={()=>setEntered(true)}>Enter this world</button>
@@ -361,5 +386,7 @@ export function ExploreWorlds({partySlug='',onExit,initialStyle='toy',initialWor
    </div>
   </>}
   <p className="explore-hint">{entered?'WASD / Arrow keys to move · Drag the scene to turn':'Drag to look around · Scroll or pinch to zoom · Save & update your worlds'}</p>
- </main>;
+ </main>
+ {(villageVisible||visitedVillage)&&world.style==='christmas'&&<ChristmasVillageExperience active={villageVisible} onExit={()=>setEntered(false)}/>}
+ </>;
 }

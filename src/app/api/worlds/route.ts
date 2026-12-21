@@ -1,8 +1,19 @@
-import { randomBytes } from 'node:crypto';
+import { randomInt } from 'node:crypto';
 import { NextRequest,NextResponse } from 'next/server';
 import { configDatabase,readHostBySlug,storageReady } from '../../../server/config-db';
 import { getSession,hasGuestAccess,sameOrigin } from '../../../server/config-auth';
-import { normalizeWorld,worldStyles,type WorldStyle } from '../../../game/explore-worlds';
+import { normalizeWorld,toWorldSlug,worldStyles,type WorldStyle } from '../../../game/explore-worlds';
+
+function isUniqueConstraintError(error:unknown){
+ const parts:string[]=[];
+ if(error instanceof Error){
+  parts.push(error.message);
+  if(error.cause instanceof Error)parts.push(error.cause.message);
+ }else{
+  parts.push(String(error));
+ }
+ return /unique constraint|sqlite_constraint/i.test(parts.join(' '));
+}
 
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
@@ -72,14 +83,27 @@ export async function POST(request:NextRequest){
   const world=normalizeWorld(raw,1,'',style);
   const creatorName=(typeof body.creatorName==='string'&&body.creatorName.trim()?body.creatorName.trim():getSession(request)?.username||'Guest').slice(0,30);
   const creatorId=typeof body.creatorId==='string'?body.creatorId.trim().slice(0,64):'';
-  const id=randomBytes(4).toString('hex');
+  const baseSlug=toWorldSlug(world.name,`${world.biome}-${world.feature}`);
   const now=Date.now();
   const db=await configDatabase();
-  await db.execute({
-   sql:'INSERT INTO wonderlaand_worlds(id,party_slug,creator_name,creator_id,name,description,world_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)',
-   args:[id,partySlug,creatorName,creatorId,world.name,world.description,JSON.stringify(world),now,now],
-  });
-  return NextResponse.json({id,partySlug,creatorName,creatorId,world,createdAt:now,updatedAt:now},{headers:noCache});
+  const serialized=JSON.stringify(world);
+  let id=baseSlug;
+  for(let attempt=0;attempt<8;attempt++){
+   if(attempt>0){
+    const suffix=attempt<5?randomInt(1000,10000):randomInt(100000,1000000);
+    id=`${baseSlug}-${suffix}`;
+   }
+   try{
+    await db.execute({
+     sql:'INSERT INTO wonderlaand_worlds(id,party_slug,creator_name,creator_id,name,description,world_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)',
+     args:[id,partySlug,creatorName,creatorId,world.name,world.description,serialized,now,now],
+    });
+    return NextResponse.json({id,partySlug,creatorName,creatorId,world,createdAt:now,updatedAt:now},{headers:noCache});
+   }catch(error){
+    if(!isUniqueConstraintError(error)||attempt===7)throw error;
+   }
+  }
+  throw new Error('Could not assign a unique world id.');
  }catch{
   return NextResponse.json({error:'World could not be saved.'},{status:503,headers:noCache});
  }
