@@ -212,7 +212,7 @@ function WoodSign({text,pos,rotY=0,width=3.2,bg='#6b1d2f',fg='#fff6db'}:{text:st
  useEffect(()=>()=>tex.dispose(),[tex]);
  return <mesh position={pos} rotation={[0,rotY,0]}>
   <planeGeometry args={[width,width*.25]}/>
-  <meshBasicMaterial map={tex} side={T.DoubleSide}/>
+  <meshBasicMaterial map={tex} transparent side={T.DoubleSide}/>
  </mesh>;
 }
 
@@ -631,8 +631,8 @@ function MarketStallMesh({stall,onInteract}:{stall:MarketStall;onInteract:(id:st
   <Garland points={[[-2.3,2.99,2.26],[0,2.85,2.24],[2.3,2.99,2.26]]}/>
   <mesh position={[0,3.25,.2]} rotation={[.18,0,0]}><boxGeometry args={[5.0,.28,4.6]}/><meshStandardMaterial color={stall.awning}/></mesh>
   <mesh position={[0,3.45,.2]} rotation={[.18,0,0]}><boxGeometry args={[4.8,.16,4.2]}/><meshStandardMaterial color="#eef6fb"/></mesh>
-  {[-1.9,1.9].map(x=><mesh key={x} position={[x,2.35,1.5]}><cylinderGeometry args={[.12,.12,2.2,8]}/><meshStandardMaterial color="#5c3d2e"/></mesh>)}
-  <WoodSign text={stall.sign} pos={[0,2.73,2.28]} width={3.5} bg={stall.awning}/>
+  {[-1.9,1.9].map(x=><mesh key={x} position={[x,2.14,1.5]}><cylinderGeometry args={[.12,.12,1.88,8]}/><meshStandardMaterial color="#5c3d2e"/></mesh>)}
+  <WoodSign text={stall.sign} pos={[0,2.88,2.64]} width={3.6} bg={stall.awning}/>
   {/* Shopkeeper */}
   <group position={[0,0,.6]} scale={1.04}>
    <WardrobeCharacter avatar={{outfit:stall.awning,skin:'#f5c9a9',hair:'#4f2839',accessory:'none',hat:'beanie',scarf:'gold'}} emote="wave"/>
@@ -2011,7 +2011,7 @@ export function ChristmasVillageExperience({onExit,active=true}:{onExit:()=>void
  const [treeDesign,setTreeDesign]=useState<TreeDesign>(()=>loadTreeDesign());
  const [workshopProgress,setWorkshopProgress]=useState<WorkshopProgress>(()=>loadWorkshopProgress());
  const [studioOpen,setStudioOpen]=useState<null|'tree'|'workshop'>(null);
- const [epoch]=useState(()=>typeof window==='undefined'?0:(railEpoch??=performance.now()));
+ const [epoch,setEpoch]=useState(()=>typeof window==='undefined'?0:(railEpoch??=performance.now()));
  const [v6,setV6]=useState(loadV6);
  const v6Ref=useRef(v6);
  const [sacred,setSacred]=useState(loadSacred);
@@ -2437,7 +2437,19 @@ export function ChristmasVillageExperience({onExit,active=true}:{onExit:()=>void
   }
   const current=christmasRailway.sample(trainSeconds(epoch));
   setStationVisit(id);setRail(current);setPanel('rail');
-  if(current.stoppedAt!==id){setStationWait(id);return;}
+  if(current.stoppedAt!==id){
+   const eta=christmasRailway.untilStop(id,trainSeconds(epoch))??0;
+   if(eta>60){
+    const targetWait=50;
+    const nextEpoch=epoch-(eta-targetWait)*1000;
+    railEpoch=nextEpoch;
+    setEpoch(nextEpoch);
+    setRail(christmasRailway.sample(trainSeconds(nextEpoch)));
+    showToast(`🚂 Express skipping stops — arriving in ${targetWait}s!`);
+   }
+   setStationWait(id);
+   return;
+  }
   setStationWait(null);setExitRequested(false);setDrivingId(null);setRide(null);setSeated(false);
   setPassenger({car:2,seated:false,scenic:false});setPrompt(null);
   christmasAudio.playHorn('sleigh');showToast('All aboard the North Star Express!');
