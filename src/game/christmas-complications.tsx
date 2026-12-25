@@ -213,9 +213,9 @@ export function stepComplications(
   }
  }
 
- // 3) Wind Gusts (stronger during Blizzard Wind event!)
- const windStrength = rt.event === 'blizzard-wind' ? 4.4 : 1.45 * Math.max(0, Math.sin(elapsed * 0.28));
- if (windStrength > 0.35 && Math.hypot(x, z) > 12) {
+ // 3) Wind Gusts — subtle tailwinds ONLY during the Blizzard Wind event (never pushes idle players!)
+ const windStrength = rt.event === 'blizzard-wind' ? 2.4 : 0;
+ if (windStrength > 0 && Math.hypot(x, z) > 28) {
   out.pushX = Math.cos(elapsed * 0.35) * windStrength;
   out.pushZ = Math.sin(elapsed * 0.23) * windStrength * 0.65;
  }

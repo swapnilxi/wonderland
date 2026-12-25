@@ -1411,8 +1411,10 @@ const ChristmasSceneContent=memo(function ChristmasSceneContent({
    const baseSpeed=(sprinting?11.5:7.6)*(comp?.speedMult??1);
    const moveLen=Math.max(1,Math.hypot(fwd,strafe));
    const sin=Math.sin(yaw),cos=Math.cos(yaw);
-   const dx=(-sin*fwd+cos*strafe)/moveLen*baseSpeed+(comp?.pushX??0)+(comp?.knockX??0);
-   const dz=(-cos*fwd-sin*strafe)/moveLen*baseSpeed+(comp?.pushZ??0)+(comp?.knockZ??0);
+   const hasMoveInput=Math.hypot(fwd,strafe)>.05;
+   const pushScale=hasMoveInput?1:0;
+   const dx=(-sin*fwd+cos*strafe)/moveLen*baseSpeed+(comp?.pushX??0)*pushScale+(comp?.knockX??0);
+   const dz=(-cos*fwd-sin*strafe)/moveLen*baseSpeed+(comp?.pushZ??0)*pushScale+(comp?.knockZ??0);
    const grip=(onIce||comp?.extraSlippery)?3.4:17;
    motion.x=locked?0:T.MathUtils.damp(motion.x,dx,grip,dt);
    motion.y=locked?0:T.MathUtils.damp(motion.y,dz,grip,dt);
