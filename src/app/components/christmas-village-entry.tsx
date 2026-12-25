@@ -37,7 +37,7 @@ export function ChristmasVillageEntry({description}:{description:string}){
 
  return entered?<Village onExit={()=>setEntered(false)}/>:<main id="main" className="cv-entry">
   <nav aria-label="Wonderland worlds" className="cv-entry-nav">
-   <a href="/world">Explore worlds</a>
+   <a href="/explore">Explore worlds</a>
    <a href="/birthday">Birthday</a>
    <a href="/park">Park</a>
    <a href="/cyberpunk">Cyberpunk</a>

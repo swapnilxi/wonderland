@@ -28,10 +28,10 @@ export function createWorld(index:number,prompt='',style:WorldStyle='toy'):Explo
  const lower=prompt.toLowerCase();
  const detected=biomes.find(biome=>words[biome].some(word=>lower.includes(word)));
  const biome=style==='christmas'?'snow':style==='cyberpunk'?'space':detected??biomes[Math.floor(Math.random()*biomes.length)];
- const palette=style==='christmas'?{sky:'#9cc5dc',ground:'#dcecec',accent:'#d74051',name:'Christmas Village'}:style==='cyberpunk'?{sky:'#172238',ground:'#2d3b52',accent:'#52f0df',name:'Neon City'}:palettes[biome];
+ const palette=style==='christmas'?{sky:'#122443',ground:'#e6f1f8',accent:'#d74051',name:'Christmas Village'}:style==='cyberpunk'?{sky:'#172238',ground:'#2d3b52',accent:'#52f0df',name:'Neon City'}:palettes[biome];
  const feature=style==='christmas'?(Math.random()>.5?'trees':'lanterns'):style==='cyberpunk'?(Math.random()>.5?'towers':'crystals'):features[Math.floor(Math.random()*features.length)];
  const seed=Math.floor(Math.random()*0x7fffffff);
- const atmosphere:WorldAtmosphere=style==='cyberpunk'||biome==='space'?'night':biome==='desert'?'sunset':'day';
+ const atmosphere:WorldAtmosphere=style==='christmas'?'aurora':style==='cyberpunk'||biome==='space'?'night':biome==='desert'?'sunset':'day';
  return {...palette,name:prompt?title(prompt):palette.name,description:prompt||'A new place beyond the gate.',biome,feature,style,atmosphere,density:'lively',seed};
 }
 export const worldPresets:{label:string;world:Omit<ExploreWorld,'seed'>}[]=[

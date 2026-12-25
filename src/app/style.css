@@ -603,6 +603,9 @@ h1 em{font-size:.76em;letter-spacing:-.075em;font-weight:400;color:var(--berry)}
 .explore-worlds{position:fixed;inset:0;overflow:hidden;background:var(--world-sky);color:#fff;isolation:isolate}
 .explore-canvas{position:absolute;inset:0}
 .explore-canvas canvas{display:block;touch-action:none}
+.explore-christmas-backdrop{position:absolute;inset:0;pointer-events:none;background-image:linear-gradient(90deg,#071221dc 0%,#0712218c 28%,transparent 68%),linear-gradient(0deg,#071221a8,transparent 54%),url('/christmas-village.jpg');background-position:center;background-size:cover;animation:exploreFadeIn .35s ease-out}
+.explore-nav a[aria-current="page"]{background:#fde68a;color:#0e2038;border-color:#fde68a;font-weight:800}
+@keyframes exploreFadeIn{from{opacity:0}to{opacity:1}}
 .explore-worlds::after{content:'';position:absolute;inset:0;z-index:0;pointer-events:none;background:linear-gradient(90deg,#192839a8 0%,transparent 64%),linear-gradient(0deg,#182d3566,transparent 35%)}
 .explore-header{position:absolute;z-index:2;top:max(16px,env(safe-area-inset-top));left:max(16px,env(safe-area-inset-left));right:max(16px,env(safe-area-inset-right));display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
 .explore-back,.explore-badge{padding:10px 14px;border:1px solid #fff9;border-radius:999px;background:#203548bc;color:#fff;backdrop-filter:blur(8px);font-size:12px;font-weight:750}

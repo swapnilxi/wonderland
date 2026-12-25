@@ -227,24 +227,36 @@ export function ExploreWorlds({partySlug='',onExit,initialStyle='toy',initialWor
  const destinationDistance=Math.round(Math.hypot(destination.x-position.x,destination.z-position.z));
  const destinationAngle=Math.atan2(destination.x-position.x,-(destination.z-position.z))-position.yaw;
  const basePathRef=useRef<string>('');
+ const [currentPath,setCurrentPath]=useState('');
  useEffect(()=>{
   if(!basePathRef.current)basePathRef.current=location.pathname+location.search;
+  const params=new URLSearchParams(location.search);
+  const partyParam=params.get('party');
   const linkedId=savedId||publishedId;
   if(linkedId){
    setWorldLink(location.origin+'/world/'+encodeURIComponent(linkedId));
-   if(entered&&location.pathname==='/')window.history.replaceState(null,'','/world/'+encodeURIComponent(linkedId)+location.search);
+   if(entered&&(location.pathname==='/'||location.pathname==='/explore')){
+    window.history.replaceState(null,'','/world/'+encodeURIComponent(linkedId)+(partyParam?'?party='+encodeURIComponent(partyParam):''));
+   }
    return;
   }
   if(entered&&world.style==='christmas'){
    setWorldLink(location.origin+'/world/christmas-village');
-   if(location.pathname==='/'||location.pathname==='/christmas')window.history.replaceState(null,'','/world/christmas-village'+location.search);
+   if(location.pathname==='/'||location.pathname==='/explore'||location.pathname==='/christmas'){
+    window.history.replaceState(null,'','/world/christmas-village'+(partyParam?'?party='+encodeURIComponent(partyParam):''));
+   }
    return;
   }
-  setWorldLink(location.origin+'/world?scene='+encodeURIComponent(JSON.stringify(world)));
-  if(!entered&&basePathRef.current&&basePathRef.current.startsWith('/?')===false&&basePathRef.current==='/'&&location.pathname.startsWith('/world/christmas-village')){
-   window.history.replaceState(null,'',basePathRef.current);
+  setWorldLink(location.origin+(world.style==='christmas'&&world.name==='Christmas Village'?'/world/christmas-village':'/world?scene='+encodeURIComponent(JSON.stringify(world))));
+  if(!entered&&(location.pathname==='/'||location.pathname==='/explore')){
+   const q=new URLSearchParams();
+   if(style!=='toy')q.set('style',style);
+   if(partyParam)q.set('party',partyParam);
+   const target='/explore'+(q.toString()?'?'+q.toString():'');
+   if(location.pathname+location.search!==target)window.history.replaceState(null,'',target);
   }
- },[world,savedId,publishedId,entered]);
+  setCurrentPath(location.pathname);
+ },[world,style,savedId,publishedId,entered]);
  useEffect(()=>{
   const id=new URLSearchParams(location.search).get('id')?.trim()||initialLookupId.trim();
   if(id){
@@ -317,12 +329,19 @@ export function ExploreWorlds({partySlug='',onExit,initialStyle='toy',initialWor
   }catch(cause){setError(cause instanceof Error?cause.message:'This world could not be generated.');}
   finally{setBusy(false);}
  }
+ const showRealChristmasHero=!entered&&world.style==='christmas'&&!customOpen&&!savedId&&world.name==='Christmas Village';
+ const handleExit=()=>{
+  if(basePathRef.current&&(location.pathname==='/explore'||location.pathname.startsWith('/world/christmas-village'))){
+   window.history.replaceState(null,'',basePathRef.current);
+  }
+  onExit?.();
+ };
  const myId=getVisitorId();
  return <><main id={villageVisible?undefined:'main'} className="explore-worlds" inert={villageVisible} style={{'--world-sky':world.sky,visibility:villageVisible?'hidden':undefined} as CSSProperties}>
-  <div className="explore-canvas"><WorldScene world={world} autoRotate={autoRotate} entered={entered&&!villageVisible} paused={villageVisible} activities={activities} completed={completed} onMove={onMove} onAction={onAction}/></div>
-  <header className="explore-header"><div className="explore-nav">{entered?<button type="button" className="explore-back" onClick={()=>setEntered(false)}>← Exit world</button>:onExit&&<button type="button" className="explore-back" onClick={onExit}>← Back to Wonderland</button>}<a href="/birthday">Birthday</a><a href="/park">Park</a><a href="/world/christmas-village">Christmas</a><a href="/cyberpunk">Cyberpunk</a></div>{entered?<span className="explore-badge">{world.name} · Walking inside</span>:<button type="button" className="explore-badge" onClick={()=>setAutoRotate(r=>!r)} style={{cursor:'pointer'}}>{autoRotate?'⟳ Auto-orbit on':'⟳ Auto-orbit off'}</button>}</header>
-  {!entered&&<section className="explore-card" aria-live="polite"><small>WORLD {count} · {savedId?'Saved #'+savedId:publishedId?'Published #'+publishedId:source==='ai'?'AI assisted':'Made with code'}{statusNote?' · '+statusNote:''}</small><h1>{world.name}</h1><p>{world.description}</p>
-   <label className="explore-style">World style<select value={style} onChange={event=>{const selected=event.target.value as WorldStyle;setStyle(selected);setWorld(w=>({...w,style:selected}));}}><option value="toy">Toy world</option><option value="christmas">Christmas world</option><option value="cyberpunk">Cyberpunk world</option></select></label>
+  <div className="explore-canvas"><WorldScene world={world} autoRotate={autoRotate} entered={entered&&!villageVisible} paused={villageVisible} activities={activities} completed={completed} onMove={onMove} onAction={onAction}/>{showRealChristmasHero&&<div className="explore-christmas-backdrop" aria-hidden="true"/>}</div>
+  <header className="explore-header"><div className="explore-nav">{entered?<button type="button" className="explore-back" onClick={()=>setEntered(false)}>← Exit world</button>:onExit&&<button type="button" className="explore-back" onClick={handleExit}>← Back to Wonderland</button>}<a href="/explore" aria-current={currentPath==='/explore'?'page':undefined}>Explore</a><a href="/birthday">Birthday</a><a href="/park">Park</a><a href="/world/christmas-village" aria-current={world.style==='christmas'?'page':undefined}>Christmas</a><a href="/cyberpunk" aria-current={world.style==='cyberpunk'?'page':undefined}>Cyberpunk</a></div>{entered?<span className="explore-badge">{world.name} · Walking inside</span>:showRealChristmasHero?<span className="explore-badge">🎄 Real 3D Christmas Village preview</span>:<button type="button" className="explore-badge" onClick={()=>setAutoRotate(r=>!r)} style={{cursor:'pointer'}}>{autoRotate?'⟳ Auto-orbit on':'⟳ Auto-orbit off'}</button>}</header>
+  {!entered&&<section className="explore-card" aria-live="polite"><small>WORLD {count} · {savedId?'Saved #'+savedId:publishedId?'Published #'+publishedId:source==='ai'?'AI assisted':showRealChristmasHero?'Featured 3D destination':'Made with code'}{statusNote?' · '+statusNote:''}</small><h1>{world.name}</h1><p>{showRealChristmasHero?'St. Nicholas Cathedral, Santa’s Workshop, Polar Express railway, crystal caverns, Dress-Up Studio & Merry Christmas sky show.':world.description}</p>
+   <label className="explore-style">World style<select value={style} onChange={event=>{const selected=event.target.value as WorldStyle;setStyle(selected);setSavedId('');setStatusNote('');setSource('code');setCopied(false);setWorld(createWorld(count,'',selected));}}><option value="toy">Toy world</option><option value="christmas">Christmas world</option><option value="cyberpunk">Cyberpunk world</option></select></label>
    <div className="explore-actions">
     <button className="primary" type="button" onClick={()=>setEntered(true)}>Enter this world</button>
     <button type="button" onClick={()=>next()}>Next random →</button>
