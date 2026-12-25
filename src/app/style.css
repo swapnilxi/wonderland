@@ -816,6 +816,12 @@ h1 em{font-size:.76em;letter-spacing:-.075em;font-weight:400;color:var(--berry)}
 .cv-slot-pill{display:inline-flex;gap:2px}
 .cv-world-launch-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}
 .cv-shop-dock{position:fixed;bottom:max(14px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(680px,calc(100vw - 24px));z-index:16;display:grid;gap:8px;padding:12px 14px;border:1.5px solid #fffaf7cc;border-radius:20px;background:linear-gradient(155deg,#6e1120ee,#3b0a14f2);backdrop-filter:blur(12px);box-shadow:0 14px 40px #1a030899;color:#fffaf7}
+.cv-puzzle-grid{display:grid;grid-template-columns:repeat(3,68px);justify-content:center;gap:8px;width:100%;margin:2px auto}
+.cv-puzzle-tile{position:relative;display:grid;place-items:center;width:68px;height:58px;border:2px solid #fffaf766;border-radius:12px;color:#fffaf7;font-size:24px;cursor:pointer;transition:transform .12s ease,border-color .12s ease}
+.cv-puzzle-tile small{position:absolute;top:2px;left:5px;font-size:9px;font-weight:800;opacity:.85}
+.cv-puzzle-tile.selected{border-color:#fde047;transform:scale(1.06);box-shadow:0 0 0 3px #fde04755}
+.cv-puzzle-tile.right{border-color:#86efac}
+.cv-art-canvas{border-radius:12px;border:2px solid #fde68a99;background:#fff9f2;touch-action:none;cursor:crosshair;box-shadow:0 6px 18px #0004}
 .cv-shop-head{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px}
 .cv-shop-head span{font-size:11.5px;color:#fde68a;font-weight:750}
 .cv-shop-actions{display:flex;gap:8px;justify-content:space-between;align-items:center;flex-wrap:wrap}

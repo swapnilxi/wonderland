@@ -43,6 +43,18 @@ import {
 import {useMultiplayer} from '../../game/multiplayer';
 import { InteractiveShopWorld, bellSongs, type BellState, type CocoaState, type GingerState, type ScarfState } from '../../game/christmas-shop-worlds';
 import { InteractiveShopPanel } from './christmas-shop-panel';
+import { UniqueHouseWorld } from '../../game/christmas-house-worlds';
+import { UniqueHousePanel } from './christmas-house-panel';
+import {
+ generateGearState,
+ generateShuffledTiles,
+ houseMetaMap,
+ loadHouseArt,
+ loadHouseProgress,
+ saveHouseArt,
+ saveHouseProgress,
+ villaSongs,
+} from '../../game/christmas-interiors';
 import { createComplicationRuntime, mysteryEventMeta, stepComplications, tryHitSpriteWithSnowball, WorldComplications3D, type ComplicationRuntime } from '../../game/christmas-complications';
 import { CathedralInteriorV5, GrandCathedralV5, MountainChapelInteriorV5, MountainChapelV5 } from '../../game/christmas-v5-cathedral';
 import { WorkshopCargoAnnexV5, WorkshopInteriorV5 } from '../../game/christmas-v5-workshop';
@@ -933,6 +945,16 @@ type SceneProps={
  scarfState:ScarfState;
  bellState:BellState;
  onShopTap:(shopId:'cocoa'|'ginger'|'scarf'|'bells',bellIdx?:number)=>void;
+ housePuzzleSolved:boolean;
+ houseGearSteps:number[];
+ houseGearsSolved:boolean;
+ houseArtUrl:string|null;
+ houseActiveKey:number|null;
+ houseTargetKey:number;
+ houseSecretFound:boolean;
+ onHouseRotateGear:(idx:number)=>void;
+ onHousePressKey:(idx:number)=>void;
+ onHouseFindSecret:()=>void;
  onStartCinematic:(id:CinematicId)=>void;
  onEndCinematic:()=>void;
  obbyActive:boolean;
@@ -958,7 +980,7 @@ const ChristmasSceneContent=memo(function ChristmasSceneContent({
  avatar,emote,progress,quality,activeInterior,vehicles,drivingId,raceActive,raceCheckpoint,
  snowballs,bursts,onInteract,onToggleInterior,playerRef,teleportRef,onHudTick,onRacePass,onSnowballHit,onFxRemoved,onMoveUpdate,onOpenInteriorGift,photoMode,
  photo,controlsPaused,adaptive,onAdaptiveQuality,time,discovery,ride,fox,fed,lights,seated,toyRunning,carried,heldItem,onEndRide,onCollectDiscovery,onLanding,
- timeMode,weatherMode,firstPerson,castleInside,castleGift,activeCinematic,onExitCastle,onCollectCastleGift,churchInside,onEnterChurch,onExitChurch,onRingChurchBell,onPlayBell,candleColors,onLightCandle,bellStrikes,reflection,reflecting,quietView,treeEditing,treeRotation,treePlacements,treeSelected,onTreeSlot,railEpoch,passenger,onPassengerSeat,onConductor,factoryDraft,factoryTesting,dispatchAnimation,cargoColors,ceremonyKind,ceremonyId,ceremonyStarted,onMountainExit,onNorthCavern,onNorthSleigh,workshopInside,onEnterWorkshop,onExitWorkshop,onOpenWorkshopBench,onToggleConveyor,undergroundInside,onEnterCavern,onExitCavern,cavernSecret,onCollectCavernSecret,chapelInside,onEnterChapel,onExitChapel,activeShop,onExitShop,onShopAction,cocoaState,gingerState,scarfState,bellState,onShopTap,onStartCinematic,onEndCinematic,
+ timeMode,weatherMode,firstPerson,castleInside,castleGift,activeCinematic,onExitCastle,onCollectCastleGift,churchInside,onEnterChurch,onExitChurch,onRingChurchBell,onPlayBell,candleColors,onLightCandle,bellStrikes,reflection,reflecting,quietView,treeEditing,treeRotation,treePlacements,treeSelected,onTreeSlot,railEpoch,passenger,onPassengerSeat,onConductor,factoryDraft,factoryTesting,dispatchAnimation,cargoColors,ceremonyKind,ceremonyId,ceremonyStarted,onMountainExit,onNorthCavern,onNorthSleigh,workshopInside,onEnterWorkshop,onExitWorkshop,onOpenWorkshopBench,onToggleConveyor,undergroundInside,onEnterCavern,onExitCavern,cavernSecret,onCollectCavernSecret,chapelInside,onEnterChapel,onExitChapel,activeShop,onExitShop,onShopAction,cocoaState,gingerState,scarfState,bellState,onShopTap,housePuzzleSolved,houseGearSteps,houseGearsSolved,houseArtUrl,houseActiveKey,houseTargetKey,houseSecretFound,onHouseRotateGear,onHousePressKey,onHouseFindSecret,onStartCinematic,onEndCinematic,
  obbyActive,obbyProgress,obbyYRef,fragileStateRef,onStartObby,onObbyCheckpoint,onObbyCoin,onObbyFall,onObbyBounce,friends,treeDesign,trainTurbo,onEnterTunnel,chaosEnabled,complicationsRef,onChaosEvent,onSpriteHit,
 }:SceneProps){
  const {camera,gl}=useThree();
@@ -1222,6 +1244,10 @@ const ChristmasSceneContent=memo(function ChristmasSceneContent({
     const sway=Math.sin(camYawRef.current*.55)*1.9+(photoMode?photo.orbit*1.6:0);
     targetVec.set(T.MathUtils.clamp(sway,-3.2,3.2),2.55,3.55);
     lookVec.set(0,1.8,-1.85);
+   }else if(activeInterior){
+    const sway=Math.sin(camYawRef.current*.55)*2.0+(photoMode?photo.orbit*1.4:0);
+    targetVec.set(T.MathUtils.clamp(sway,-3.2,3.2),2.85,4.15);
+    lookVec.set(0,2.1,-2.6);
    }else{
     const range=photoMode?T.MathUtils.clamp(photo.zoom,5.6,13):9.8;
     targetVec.set(Math.sin(angle)*range,3.72,Math.cos(angle)*range);
@@ -1616,8 +1642,21 @@ const ChristmasSceneContent=memo(function ChristmasSceneContent({
    {depth}</>;
  }
  if(activeInterior){
-  return <><CozyHouseInterior houseName={activeInterior.name} onExit={()=>onToggleInterior(null)} onOpenGift={onOpenInteriorGift} giftOpened={progress.openedGifts.includes('gift-house')} onSit={()=>onInteract('indoor-sit')}/>
-   <group position={[seated?2.8:2.2,seated?.62:0,-1.9]} rotation={[0,-.5,0]}><WardrobeCharacter avatar={{...avatar,handheld:heldItem??avatar.handheld}} emote={emote} seated={seated}/></group>
+  return <><UniqueHouseWorld
+    houseId={activeInterior.id}
+    puzzleSolved={housePuzzleSolved}
+    gearSteps={houseGearSteps}
+    gearsSolved={houseGearsSolved}
+    artDataUrl={houseArtUrl}
+    activeKey={houseActiveKey}
+    targetKey={houseTargetKey}
+    secretFound={houseSecretFound}
+    onRotateGear={onHouseRotateGear}
+    onPressKey={onHousePressKey}
+    onFindSecret={onHouseFindSecret}
+    onExit={()=>onToggleInterior(null)}
+   />
+   <group position={[seated?2.8:3.1,seated?.45:0,0.4]} rotation={[0,Math.PI+.45,0]}><WardrobeCharacter avatar={{...avatar,handheld:heldItem??avatar.handheld}} emote={emote} seated={seated}/></group>
    {depth}
   </>;
  }
@@ -1862,6 +1901,106 @@ export function ChristmasVillageExperience({onExit,active=true}:{onExit:()=>void
  const [gingerState,setGingerState]=useState<GingerState>({shape:'man',baked:'raw',toppings:['icing'],boxed:0});
  const [scarfState,setScarfState]=useState<ScarfState>({color:'red',pattern:'striped',rows:1,crafted:0});
  const [bellState,setBellState]=useState<BellState>({songIdx:0,step:0,streak:0,completed:0,activeBell:null,lastHitAt:0});
+ const [houseProgress,setHouseProgress]=useState(()=>loadHouseProgress());
+ const [houseTiles,setHouseTiles]=useState<number[]>(()=>generateShuffledTiles());
+ const [housePuzzleMoves,setHousePuzzleMoves]=useState(0);
+ const [houseSelectedTile,setHouseSelectedTile]=useState<number|null>(null);
+ const [houseGears,setHouseGears]=useState<{steps:number[];targets:number[]}>(()=>generateGearState());
+ const [houseArtUrl,setHouseArtUrl]=useState<string|null>(()=>loadHouseArt());
+ const [houseSongIdx,setHouseSongIdx]=useState(0);
+ const [houseSongStep,setHouseSongStep]=useState(0);
+ const [houseSongsWon,setHouseSongsWon]=useState(0);
+ const [houseFreePlay,setHouseFreePlay]=useState(false);
+ const [houseActiveKey,setHouseActiveKey]=useState<number|null>(null);
+ const housePuzzleSolved=houseTiles.every((v,i)=>v===i);
+ const houseGearsSolved=houseGears.steps.every(s=>s%4===0);
+ const markHouseComplete=useCallback((hid:string,field?:'puzzleWins'|'gearWins'|'artSaved')=>{
+  setHouseProgress(prev=>{
+   const next={
+    ...prev,
+    completedHouses:prev.completedHouses.includes(hid)?prev.completedHouses:[...prev.completedHouses,hid],
+    puzzleWins:field==='puzzleWins'?prev.puzzleWins+1:prev.puzzleWins,
+    gearWins:field==='gearWins'?prev.gearWins+1:prev.gearWins,
+    artSaved:field==='artSaved'?prev.artSaved+1:prev.artSaved,
+   };
+   saveHouseProgress(next);
+   return next;
+  });
+ },[]);
+ const handleHouseSelectTile=useCallback((idx:number)=>{
+  if(housePuzzleSolved)return;
+  if(houseSelectedTile===null){setHouseSelectedTile(idx);christmasAudio.playBell(0);return;}
+  if(houseSelectedTile===idx){setHouseSelectedTile(null);return;}
+  setHouseTiles(prev=>{
+   const next=[...prev];
+   [next[houseSelectedTile],next[idx]]=[next[idx],next[houseSelectedTile]];
+   if(next.every((v,i)=>v===i)){
+    markHouseComplete('mint','puzzleWins');
+    christmasAudio.playCelebrate();
+    showToast("🧩 Grandmother's Christmas postcard restored! +40 coins");
+    awardCoins(40,'Memory Keeper');
+   }else{
+    christmasAudio.playBell(2);
+   }
+   return next;
+  });
+  setHousePuzzleMoves(m=>m+1);
+  setHouseSelectedTile(null);
+ },[housePuzzleSolved,houseSelectedTile,markHouseComplete]);
+ const handleHouseRotateGear=useCallback((idx:number)=>{
+  setHouseGears(prev=>{
+   const steps=[...prev.steps];
+   steps[idx]=(steps[idx]+1)%4;
+   christmasAudio.playBell(steps[idx]%4===0?3:1);
+   if(steps.every(s=>s%4===0)){
+    markHouseComplete('cranberry','gearWins');
+    christmasAudio.playCelebrate();
+    showToast('⚙️ Clockwork running! All 4 brass gears aligned! +45 coins');
+    awardCoins(45,'Clockwork Inventor');
+   }
+   return {...prev,steps};
+  });
+ },[markHouseComplete]);
+ const handleHousePressKey=useCallback((idx:number)=>{
+  const song=villaSongs[houseSongIdx%villaSongs.length];
+  setHouseActiveKey(idx);
+  window.setTimeout(()=>setHouseActiveKey(k=>k===idx?null:k),260);
+  try{christmasAudio.playOrgan(song.midis[idx]??64,false);}catch{}
+  if(houseFreePlay)return;
+  const want=song.notes[houseSongStep]??0;
+  if(idx===want){
+   if(houseSongStep+1>=song.notes.length){
+    setHouseSongStep(0);
+    setHouseSongsWon(w=>w+1);
+    markHouseComplete('blue');
+    christmasAudio.playCelebrate();
+    showToast(`🎹 Played "${song.name}"! +45 coins`);
+    awardCoins(45,'Starlight Musician');
+   }else{
+    setHouseSongStep(s=>s+1);
+   }
+  }else{
+   setHouseSongStep(0);
+   showToast(`🎵 Try glowing key ${want+1} (${song.labels[want]})!`);
+  }
+ },[houseFreePlay,houseSongIdx,houseSongStep,markHouseComplete]);
+ const handleHouseFindSecret=useCallback(()=>{
+  if(!activeInterior)return;
+  const meta=houseMetaMap[activeInterior.id];
+  if(!meta)return;
+  if(houseProgress.secretsFound.includes(meta.secretId)){
+   showToast(meta.secretReward);
+   return;
+  }
+  setHouseProgress(prev=>{
+   const next={...prev,secretsFound:[...prev.secretsFound,meta.secretId]};
+   saveHouseProgress(next);
+   return next;
+  });
+  christmasAudio.playStarCollect();
+  showToast(`🔑 ${meta.secretLabel}: ${meta.secretReward}`);
+  awardCoins(30,'Secret Finder');
+ },[activeInterior,houseProgress.secretsFound]);
  const [activeCinematic,setActiveCinematic]=useState<{id:CinematicId;started:number}|null>(null);
  const [obbyActive,setObbyActive]=useState(false);
  const [arcadeMode,setArcadeMode]=useState<ArcadeMode>(null);
@@ -3245,6 +3384,16 @@ export function ChristmasVillageExperience({onExit,active=true}:{onExit:()=>void
       else if(sid==='scarf'){setScarfState(p=>({...p,rows:Math.min(3,p.rows+1)}));christmasAudio.playBell(2,-52,-15);}
       else if(sid==='bells'&&bellIdx!==undefined){onBellHit(bellIdx);}
      }}
+     housePuzzleSolved={housePuzzleSolved}
+     houseGearSteps={houseGears.steps}
+     houseGearsSolved={houseGearsSolved}
+     houseArtUrl={houseArtUrl}
+     houseActiveKey={houseActiveKey}
+     houseTargetKey={houseFreePlay?-1:(villaSongs[houseSongIdx%villaSongs.length].notes[houseSongStep]??-1)}
+     houseSecretFound={!!(activeInterior&&houseMetaMap[activeInterior.id]&&houseProgress.secretsFound.includes(houseMetaMap[activeInterior.id].secretId))}
+     onHouseRotateGear={handleHouseRotateGear}
+     onHousePressKey={handleHousePressKey}
+     onHouseFindSecret={handleHouseFindSecret}
      onShopAction={sid=>{
       handleInteract('stall:'+sid);
       if(sid==='cocoa')setHeldItem('cocoa');
@@ -3565,6 +3714,33 @@ export function ChristmasVillageExperience({onExit,active=true}:{onExit:()=>void
    onBellHit={onBellHit}
    onNextSong={()=>setBellState(p=>({...p,songIdx:(p.songIdx+1)%bellSongs.length,step:0,streak:0}))}
    onExit={()=>setActiveShop(null)}
+  />}
+  {activeInterior&&<UniqueHousePanel
+   houseId={activeInterior.id}
+   houseName={activeInterior.name}
+   tiles={houseTiles}
+   puzzleMoves={housePuzzleMoves}
+   puzzleSolved={housePuzzleSolved}
+   selectedTile={houseSelectedTile}
+   gearSteps={houseGears.steps}
+   gearsSolved={houseGearsSolved}
+   songIdx={houseSongIdx}
+   songStep={houseSongStep}
+   songsWon={houseSongsWon}
+   freePlay={houseFreePlay}
+   secretFound={!!(houseMetaMap[activeInterior.id]&&houseProgress.secretsFound.includes(houseMetaMap[activeInterior.id].secretId))}
+   artDataUrl={houseArtUrl}
+   progress={houseProgress}
+   onSelectTile={handleHouseSelectTile}
+   onShufflePuzzle={()=>{setHouseTiles(generateShuffledTiles());setHousePuzzleMoves(0);setHouseSelectedTile(null);christmasAudio.playBell(1);}}
+   onRotateGear={handleHouseRotateGear}
+   onResetGears={()=>{setHouseGears(generateGearState());christmasAudio.playBell(1);}}
+   onPressKey={handleHousePressKey}
+   onNextSong={()=>{setHouseSongIdx(i=>(i+1)%villaSongs.length);setHouseSongStep(0);}}
+   onToggleFreePlay={()=>setHouseFreePlay(f=>!f)}
+   onSaveArt={url=>{setHouseArtUrl(url);saveHouseArt(url);markHouseComplete('cream','artSaved');christmasAudio.playBell(4);showToast('🎨 Artwork displayed live on the 3D easel!');}}
+   onFindSecret={handleHouseFindSecret}
+   onExit={()=>enterHouse(null)}
   />}
   {studioOpen==='tree'&&<TreeDecorationModal
    design={treeDesign}
