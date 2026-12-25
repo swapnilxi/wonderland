@@ -163,15 +163,16 @@ export function UndergroundCavernV5({
  });
 
  return <group name="v5:tunnel:underground-network">
-  <color attach="background" args={['#091426']} />
-  <fog attach="fog" args={['#0b1a33', 20, 66]} />
-  <ambientLight intensity={0.78} color="#bfe0ff" />
-  <pointLight position={[0, 6.5, 4]} color="#ffd580" intensity={24} distance={28} decay={2} />
-  <pointLight position={[0, 8.5, -14]} color="#38bdf8" intensity={34} distance={36} decay={2} />
-  <pointLight position={[12, 4.8, -22]} color="#f5d07a" intensity={22} distance={22} decay={2} />
-  <pointLight position={[-12, 4.8, -22]} color="#c084fc" intensity={20} distance={22} decay={2} />
+  <color attach="background" args={['#142842']} />
+  <fog attach="fog" args={['#1b3656', 28, 92]} />
+  <ambientLight intensity={1.42} color="#cbe9ff" />
+  <hemisphereLight args={['#a5e6ff', '#2c4a6b', 1.15]} />
+  <pointLight position={[0, 7.5, 6]} color="#ffe0a3" intensity={34} distance={38} decay={2} />
+  <pointLight position={[0, 9.5, -14]} color="#7dd3fc" intensity={46} distance={48} decay={2} />
+  <pointLight position={[12, 5.5, -22]} color="#f5d07a" intensity={28} distance={28} decay={2} />
+  <pointLight position={[-12, 5.5, -22]} color="#d8b4fe" intensity={26} distance={28} decay={2} />
 
-  <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, -10]}><planeGeometry args={[42, 60]} /><meshStandardMaterial color="#182438" roughness={0.86} /></mesh>
+  <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, -10]}><planeGeometry args={[46, 64]} /><meshStandardMaterial color="#2b415c" roughness={0.82} /></mesh>
   {[-5.2, 0, 5.2].map(lx => (
    <mesh key={lx} rotation={[-Math.PI / 2, 0, 0]} position={[lx, 0.03, -8]}>
     <planeGeometry args={[0.18, 42]} /><meshBasicMaterial color={lx === 0 ? '#fde047' : '#38bdf8'} transparent opacity={0.48} />
@@ -187,7 +188,7 @@ export function UndergroundCavernV5({
   {Array.from({ length: 8 }, (_, i) => {
    const az = 12 - i * 5.6;
    return <group key={i} position={[0, 0, az]}>
-    <mesh position={[0, 1.5, 0]}><torusGeometry args={[12.8, 0.85, 10, 32, Math.PI]} /><meshStandardMaterial color="#2a3a52" roughness={0.88} /></mesh>
+    <mesh position={[0, 1.5, 0]}><torusGeometry args={[12.8, 0.85, 10, 32, Math.PI]} /><meshStandardMaterial color="#425875" roughness={0.84} /></mesh>
     <mesh position={[0, 1.5, 0]}><torusGeometry args={[11.9, 0.12, 8, 32, Math.PI]} /><meshBasicMaterial color={i % 2 === 0 ? '#fde047' : '#38bdf8'} /></mesh>
     {i === 2 || i === 5 ? <>
      <Lantern x={-9.5} z={0} y={0} short color="#4ade80" />

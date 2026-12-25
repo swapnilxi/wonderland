@@ -43,17 +43,20 @@ import {
 import {useMultiplayer} from '../../game/multiplayer';
 import { InteractiveShopWorld, bellSongs, type BellState, type CocoaState, type GingerState, type ScarfState } from '../../game/christmas-shop-worlds';
 import { InteractiveShopPanel } from './christmas-shop-panel';
+import { createComplicationRuntime, mysteryEventMeta, stepComplications, tryHitSpriteWithSnowball, WorldComplications3D, type ComplicationRuntime } from '../../game/christmas-complications';
 import { CathedralInteriorV5, GrandCathedralV5, MountainChapelInteriorV5, MountainChapelV5 } from '../../game/christmas-v5-cathedral';
 import { WorkshopCargoAnnexV5, WorkshopInteriorV5 } from '../../game/christmas-v5-workshop';
 import { GrandTunnelPortalV5, UndergroundCavernV5 } from '../../game/christmas-v5-underground';
 import { ChristmasGardensV5, GrandChristmasTreeV5, PolarExpressConsistV5, RailwayNetworkV5 } from '../../game/christmas-v5-world-assets';
+import { MerryChristmasSkyShow, StarlightSkyBeacon } from '../../game/christmas-merry-sky';
 import { VehicleModel } from '../../game/vehicle-models';
 import { advanceVehicle, getVehicleById, type VehicleType } from '../../game/vehicles';
 import {christmasRailway,railCarOffsets,railStation,railTunnel,trainSeconds} from '../../game/christmas-railway';
 import type {RailState} from '../../game/gameplay/railway';
 import {moveOnSurface} from '../../game/gameplay/navigation';
+import {sleighCourses,type SleighMode} from '../../game/christmas-sleigh-course';
 import {ceremonyCue} from '../../game/gameplay/ceremony';
-import {christmasCeremonies,silentNight,type CeremonyId,type CeremonyKind} from '../../game/christmas-ceremonies';
+import {christmasCeremonies,processionSchedule,processionPosition,silentNight,type CeremonyId,type CeremonyKind} from '../../game/christmas-ceremonies';
 import {FestivalGuests,PassengerCabin,roomNavigation,roomSpawns} from '../../game/christmas-v6-scenes';
 import {
  advanceGift,candleStations,decorationColors,factoryStage,fitsTreeSlot,giftFromDraft,loadSacred,loadV6,saveSacred,saveV6,
@@ -126,6 +129,7 @@ import {
  LiminalTrainGame,
  MonsterTrainDefense,
  SleighTunnelGame,
+ WorkshopYardGame,
  ToyboxArenaGame,
  type ArcadeActionInput,
 } from '../../game/christmas-arcade-scenes';
@@ -355,6 +359,7 @@ function FrostedPineForest({count}:{count:number}){
    if(x>-18&&x<12&&z>66&&z<104)continue; // Winter Resort front view clear
    if(Math.hypot(x-44,z+54)<22)continue; // St. Nicholas Church clear
    if(x>24&&x<56&&z>-44&&z<-20)continue; // Church 3/4 view clear
+   if(x>-31&&x<-9&&z>-18&&z<34)continue; // Polar Express Tunnel portal & approach clear
    if(lanes.some(lane=>lane.points.some(([px,pz])=>Math.hypot(x-px,z-pz)<lane.width+2)))continue;
    if(Math.abs(x-78)<10)continue;
    if(villageActivities.some(a=>Math.hypot(x-a.x,z-a.z)<4.6))continue;
@@ -822,9 +827,10 @@ type Passenger={car:number;seated:boolean;scenic:boolean};
 type DispatchAnimation={started:number;color:string;ribbon:string};
 type CeremonyRun={id:CeremonyId;started:number};
 let railEpoch:number|undefined;
+const maribel=villageActivities.find(item=>item.id==='chat-market')!;
 const stationSpawn=(station:NonNullable<ReturnType<typeof railStation>>):[number,number,number]=>{
  const [x,z]=station.position;
- const point=resolveCollisions(x+Math.cos(station.yaw)*2.3,z-Math.sin(station.yaw)*2.3,.6);
+ const point=resolveCollisions(x-Math.cos(station.yaw)*2.3,z+Math.sin(station.yaw)*2.3,.6);
  return [point.x,point.z,station.yaw];
 };
 
@@ -880,6 +886,7 @@ type SceneProps={
  onEnterChurch:()=>void;
  onExitChurch:()=>void;
  onRingChurchBell:()=>void;
+ onPlayBell:(index:number)=>void;
  candleColors:Record<CandleStation,readonly (string|null)[]>;
  onLightCandle:(station:CandleStation)=>void;
  bellStrikes:readonly number[];
@@ -901,7 +908,7 @@ type SceneProps={
  cargoColors:readonly string[];
  ceremonyKind:CeremonyKind|null;
  ceremonyId:CeremonyId|null;
- ceremonyProgress:number;
+ ceremonyStarted:number;
  onMountainExit:()=>void;
  onNorthCavern:()=>void;
  onNorthSleigh:()=>void;
@@ -909,6 +916,7 @@ type SceneProps={
  onEnterWorkshop:()=>void;
  onExitWorkshop:()=>void;
  onOpenWorkshopBench:()=>void;
+ onToggleConveyor:()=>void;
  undergroundInside:boolean;
  onEnterCavern:()=>void;
  onExitCavern:()=>void;
@@ -940,14 +948,18 @@ type SceneProps={
  treeDesign:TreeDesign;
  trainTurbo:boolean;
  onEnterTunnel:()=>void;
+ chaosEnabled:boolean;
+ complicationsRef:RefObject<ComplicationRuntime>;
+ onChaosEvent:(toast:string|null,burst:{x:number;y:number;z:number;color:string}|null,coinDelta:number,sound:'boost'|'bounce'|'bonk'|'star'|'event'|null)=>void;
+ onSpriteHit:(x:number,y:number,z:number)=>void;
 };
 
 const ChristmasSceneContent=memo(function ChristmasSceneContent({
  avatar,emote,progress,quality,activeInterior,vehicles,drivingId,raceActive,raceCheckpoint,
  snowballs,bursts,onInteract,onToggleInterior,playerRef,teleportRef,onHudTick,onRacePass,onSnowballHit,onFxRemoved,onMoveUpdate,onOpenInteriorGift,photoMode,
  photo,controlsPaused,adaptive,onAdaptiveQuality,time,discovery,ride,fox,fed,lights,seated,toyRunning,carried,heldItem,onEndRide,onCollectDiscovery,onLanding,
- timeMode,weatherMode,firstPerson,castleInside,castleGift,activeCinematic,onExitCastle,onCollectCastleGift,churchInside,onEnterChurch,onExitChurch,onRingChurchBell,candleColors,onLightCandle,bellStrikes,reflection,reflecting,quietView,treeEditing,treeRotation,treePlacements,treeSelected,onTreeSlot,railEpoch,passenger,onPassengerSeat,onConductor,factoryDraft,factoryTesting,dispatchAnimation,cargoColors,ceremonyKind,ceremonyId,ceremonyProgress,onMountainExit,onNorthCavern,onNorthSleigh,workshopInside,onEnterWorkshop,onExitWorkshop,onOpenWorkshopBench,undergroundInside,onEnterCavern,onExitCavern,cavernSecret,onCollectCavernSecret,chapelInside,onEnterChapel,onExitChapel,activeShop,onExitShop,onShopAction,cocoaState,gingerState,scarfState,bellState,onShopTap,onStartCinematic,onEndCinematic,
- obbyActive,obbyProgress,obbyYRef,fragileStateRef,onStartObby,onObbyCheckpoint,onObbyCoin,onObbyFall,onObbyBounce,friends,treeDesign,trainTurbo,onEnterTunnel,
+ timeMode,weatherMode,firstPerson,castleInside,castleGift,activeCinematic,onExitCastle,onCollectCastleGift,churchInside,onEnterChurch,onExitChurch,onRingChurchBell,onPlayBell,candleColors,onLightCandle,bellStrikes,reflection,reflecting,quietView,treeEditing,treeRotation,treePlacements,treeSelected,onTreeSlot,railEpoch,passenger,onPassengerSeat,onConductor,factoryDraft,factoryTesting,dispatchAnimation,cargoColors,ceremonyKind,ceremonyId,ceremonyStarted,onMountainExit,onNorthCavern,onNorthSleigh,workshopInside,onEnterWorkshop,onExitWorkshop,onOpenWorkshopBench,onToggleConveyor,undergroundInside,onEnterCavern,onExitCavern,cavernSecret,onCollectCavernSecret,chapelInside,onEnterChapel,onExitChapel,activeShop,onExitShop,onShopAction,cocoaState,gingerState,scarfState,bellState,onShopTap,onStartCinematic,onEndCinematic,
+ obbyActive,obbyProgress,obbyYRef,fragileStateRef,onStartObby,onObbyCheckpoint,onObbyCoin,onObbyFall,onObbyBounce,friends,treeDesign,trainTurbo,onEnterTunnel,chaosEnabled,complicationsRef,onChaosEvent,onSpriteHit,
 }:SceneProps){
  const {camera,gl}=useThree();
  const charRef=useRef<T.Group>(null);
@@ -1000,8 +1012,9 @@ const ChristmasSceneContent=memo(function ChristmasSceneContent({
   const dom=gl.domElement;
   const clickTarget=dom.parentElement?.parentElement;
   const down=(e:KeyboardEvent)=>{
-   if(controlsPaused||e.target instanceof HTMLInputElement||e.target instanceof HTMLTextAreaElement||e.target instanceof HTMLSelectElement)return;
+   if(controlsPaused||e.target instanceof HTMLElement&&e.target.closest('input,textarea,select,[contenteditable]'))return;
    const k=e.key.toLowerCase();
+   if(k===' '&&e.target instanceof HTMLButtonElement)return;
    if(k.startsWith('arrow')||k===' ')e.preventDefault();
    cvKeys.add(k);
    if(k===' '&&!e.repeat&&!photoMode&&!ride&&!seated&&!drivingId){
@@ -1075,6 +1088,16 @@ const ChristmasSceneContent=memo(function ChristmasSceneContent({
  useFrame((_,rawDt)=>{
   const dt=Math.min(rawDt,.05);
   time.current+=Math.min(rawDt,.25);
+  if(teleportRef.current){
+   const [tx,tz,tyaw]=teleportRef.current;
+   teleportRef.current=null;
+   playerRef.current.x=tx;playerRef.current.z=tz;playerRef.current.y=villageGround(tx,tz);playerRef.current.yaw=tyaw;playerRef.current.speed=0;
+   motion.set(0,0);jumpYRef.current=0;jumpVelRef.current=0;obbyJumpsLeftRef.current=2;obbyJumpBufferRef.current=0;obbyCoyoteRef.current=.15;obbyGroundedRef.current=true;
+   camYawRef.current=tyaw;
+   snapCamera.current=true;
+   lastMark.current={x:tx,z:tz};
+   if(activeVehicle){activeVehicle.x=tx;activeVehicle.z=tz;activeVehicle.yaw=tyaw;activeVehicle.speed=0;}
+  }
   if(treeEditing){
    const entered=roomKey.current!=='tree';
    roomKey.current='tree';
@@ -1136,17 +1159,19 @@ const ChristmasSceneContent=memo(function ChristmasSceneContent({
     roomChar.current.rotation.y=pose.yaw+Math.PI;
     roomChar.current.visible=!quietView;
    }
-   const distance=movingRoom==='cabin'?1.55:(movingRoom==='underground'?4.1:3);
-   targetVec.set(drawX+Math.sin(yaw)*distance,quietView?2.12:movingRoom==='cabin'?2.34:3.12,drawZ+Math.cos(yaw)*distance);
+   const distance=movingRoom==='cabin'?1.55:movingRoom==='underground'?8.4:movingRoom==='church'?7.2:movingRoom==='workshop'?6.2:4.6;
+   const camY=quietView?2.12:movingRoom==='cabin'?2.34:movingRoom==='underground'?3.9:movingRoom==='church'?3.6:movingRoom==='workshop'?3.5:2.4;
+   const lookY=movingRoom==='cabin'?1.35:movingRoom==='underground'?3.3:movingRoom==='church'?3.9:movingRoom==='workshop'?2.4:2.1;
+   targetVec.set(drawX+Math.sin(yaw)*distance,camY,drawZ+Math.cos(yaw)*distance);
    if(movingRoom==='cabin'){targetVec.x=T.MathUtils.clamp(targetVec.x,-1.55,1.55);targetVec.z=T.MathUtils.clamp(targetVec.z,-3.56,3.75);}
-   if(movingRoom==='church')targetVec.z=Math.min(targetVec.z,10.85);
-   if(movingRoom==='workshop')targetVec.z=Math.min(targetVec.z,10.2);
-   if(movingRoom==='chapel')targetVec.z=Math.min(targetVec.z,4.85);
-   if(movingRoom==='underground')targetVec.z=Math.min(targetVec.z,13.7);
+   if(movingRoom==='church')targetVec.z=Math.min(targetVec.z,11.35);
+   if(movingRoom==='workshop')targetVec.z=Math.min(targetVec.z,10.25);
+   if(movingRoom==='chapel')targetVec.z=Math.min(targetVec.z,4.95);
+   if(movingRoom==='underground')targetVec.z=Math.min(targetVec.z,13.9);
    if(quietView){targetVec.set(0,movingRoom==='church'?2.1:1.8,movingRoom==='church'?3.2:2.7);}
    if(entered)camera.position.copy(targetVec);else camera.position.lerp(targetVec,1-Math.exp(-dt*10));
    if(quietView)camera.lookAt(0,2,movingRoom==='church'?-9:-4);
-   else camera.lookAt(drawX-Math.sin(yaw)*2,1.35,drawZ-Math.cos(yaw)*2);
+   else camera.lookAt(drawX-Math.sin(yaw)*2,lookY,drawZ-Math.cos(yaw)*2);
    if(movingRoom==='cabin'&&passenger){
     const rail=christmasRailway.sample(trainSeconds(railEpoch));
     christmasRailway.pose(rail.distance-railCarOffsets[passenger.car],1.1,lookVec,railDirection);
@@ -1175,16 +1200,16 @@ const ChristmasSceneContent=memo(function ChristmasSceneContent({
    const angle=Math.sin(camYawRef.current*.45)*.55+(photoMode?photo.orbit*.3:0);
    if(churchInside){
     const sway=Math.sin(camYawRef.current*.55)*3.4+(photoMode?photo.orbit*2.6:0);
-    targetVec.set(T.MathUtils.clamp(sway,-5.8,5.8),4.2,9.2);
-    lookVec.set(0,3.4,-7.5);
+    targetVec.set(T.MathUtils.clamp(sway,-5.8,5.8),4.6,10.8);
+    lookVec.set(0,4.5,-8.5);
    }else if(workshopInside){
     const sway=Math.sin(camYawRef.current*.55)*5.5+(photoMode?photo.orbit*3:0);
-    targetVec.set(T.MathUtils.clamp(sway,-9.0,9.0),4.6,8.6);
-    lookVec.set(0,1.8,-2.0);
+    targetVec.set(T.MathUtils.clamp(sway,-9.0,9.0),5.2,10.4);
+    lookVec.set(0,2.2,-3.0);
    }else if(undergroundInside){
     const sway=Math.sin(camYawRef.current*.55)*6.5+(photoMode?photo.orbit*3:0);
-    targetVec.set(T.MathUtils.clamp(sway,-10.0,10.0),4.4,11.0);
-    lookVec.set(0,2.8,-16.0);
+    targetVec.set(T.MathUtils.clamp(sway,-10.0,10.0),5.2,12.8);
+    lookVec.set(0,3.2,-18.0);
    }else if(chapelInside){
     const sway=Math.sin(camYawRef.current*.55)*2.0+(photoMode?photo.orbit*1.6:0);
     targetVec.set(T.MathUtils.clamp(sway,-3.5,3.5),2.45,4.2);
@@ -1211,16 +1236,7 @@ const ChristmasSceneContent=memo(function ChristmasSceneContent({
   }
 
   roomKey.current=null;
-  if(teleportRef.current){
-   const [tx,tz,tyaw]=teleportRef.current;
-   teleportRef.current=null;
-   playerRef.current.x=tx;playerRef.current.z=tz;playerRef.current.yaw=tyaw;playerRef.current.speed=0;
-   motion.set(0,0);jumpYRef.current=0;jumpVelRef.current=0;obbyJumpsLeftRef.current=2;obbyJumpBufferRef.current=0;obbyCoyoteRef.current=.15;obbyGroundedRef.current=true;
-   camYawRef.current=tyaw;
-   snapCamera.current=true;
-   lastMark.current={x:tx,z:tz};
-   if(activeVehicle){activeVehicle.x=tx;activeVehicle.z=tz;activeVehicle.yaw=tyaw;activeVehicle.speed=0;}
-  }
+
 
   const forward=(cvKeys.has('w')||cvKeys.has('arrowup')?1:0)-(cvKeys.has('s')||cvKeys.has('arrowdown')?1:0)+touchDrive.fwd;
   const lateral=(cvKeys.has('d')||cvKeys.has('arrowright')?1:0)-(cvKeys.has('a')||cvKeys.has('arrowleft')?1:0)+touchDrive.strafe;
@@ -1391,18 +1407,26 @@ const ChristmasSceneContent=memo(function ChristmasSceneContent({
     onObbyFall('fall');
    }
   }else{
-   const baseSpeed=sprinting?11.5:7.6;
+   const comp=locked?null:stepComplications(complicationsRef.current,chaosEnabled,vx,jumpYRef.current,vz,dt,time.current);
+   const baseSpeed=(sprinting?11.5:7.6)*(comp?.speedMult??1);
    const moveLen=Math.max(1,Math.hypot(fwd,strafe));
    const sin=Math.sin(yaw),cos=Math.cos(yaw);
-   const dx=(-sin*fwd+cos*strafe)/moveLen*baseSpeed;
-   const dz=(-cos*fwd-sin*strafe)/moveLen*baseSpeed;
-   const grip=onIce?4.4:17;
+   const dx=(-sin*fwd+cos*strafe)/moveLen*baseSpeed+(comp?.pushX??0)+(comp?.knockX??0);
+   const dz=(-cos*fwd-sin*strafe)/moveLen*baseSpeed+(comp?.pushZ??0)+(comp?.knockZ??0);
+   const grip=(onIce||comp?.extraSlippery)?3.4:17;
    motion.x=locked?0:T.MathUtils.damp(motion.x,dx,grip,dt);
    motion.y=locked?0:T.MathUtils.damp(motion.y,dz,grip,dt);
    const resolved=resolveCollisions(vx+motion.x*dt,vz+motion.y*dt,.65);
    if(!locked&&!crossesRiver(resolved.x,resolved.z)){
     speedOut=Math.hypot(resolved.x-vx,resolved.z-vz)/Math.max(dt,.001);
     vx=resolved.x;vz=resolved.z;
+   }
+   if(comp?.bounceVel!==null&&comp?.bounceVel!==undefined){
+    jumpVelRef.current=comp.bounceVel;
+    jumpYRef.current=Math.max(jumpYRef.current,.06);
+   }
+   if(comp&&(comp.toast||comp.burst||comp.coinDelta||comp.sound)){
+    onChaosEvent(comp.toast,comp.burst,comp.coinDelta,comp.sound);
    }
    if(Math.hypot(dx,dz)>.05){
     const desiredYaw=Math.atan2(-dx,-dz);
@@ -1519,6 +1543,10 @@ const ChristmasSceneContent=memo(function ChristmasSceneContent({
      break;
     }
    }
+   if(!hit&&chaosEnabled&&tryHitSpriteWithSnowball(complicationsRef.current,sb.x,sb.y,sb.z,time.current)){
+    hit=true;
+    onSpriteHit(sb.x,sb.y,sb.z);
+   }
    if(hit||sb.y<villageGround(sb.x,sb.z)+.1||sb.life<=0){snowballs.splice(i,1);fxChanged=true;}
   }
 
@@ -1560,15 +1588,15 @@ const ChristmasSceneContent=memo(function ChristmasSceneContent({
    {depth}</>;
  }
  if(churchInside){
-  return <><CathedralInteriorV5 onExit={onExitChurch} onRingHymn={onRingChurchBell} candleColors={candleColors} bellStrikes={bellStrikes} onLightCandle={onLightCandle}/>
+  return <><CathedralInteriorV5 onExit={onExitChurch} onRingHymn={onRingChurchBell} candleColors={candleColors} bellStrikes={bellStrikes} onLightCandle={onLightCandle} onRingBell={onPlayBell} onOrgan={midi=>christmasAudio.playOrgan(midi)}/>
    {roomAvatar}
-   {ceremonyId&&ceremonyId!=='tree'&&ceremonyId!=='procession'&&<FestivalGuests progress={0} variant={ceremonyKind==='choir'?'choir':'congregation'}/>}
+   {ceremonyId&&ceremonyId!=='tree'&&ceremonyId!=='procession'&&<FestivalGuests variant={ceremonyKind==='choir'?'choir':'congregation'}/>}
    {ceremonyKind==='choir'&&<pointLight position={[-4,4,-7]} intensity={25} color="#ffc97c" distance={11}/>}
    {depth}</>;
  }
  if(workshopInside){
   return <><WorkshopInteriorV5 onExit={onExitWorkshop} onOpenBench={onOpenWorkshopBench} conveyorRunning={toyRunning}
-   onToggleConveyor={()=>onInteract('toy-toggle')} draft={factoryDraft} testing={factoryTesting} dispatch={dispatchAnimation}/>
+   onToggleConveyor={onToggleConveyor} draft={factoryDraft} testing={factoryTesting} dispatch={dispatchAnimation}/>
    {roomAvatar}{depth}</>;
  }
  if(undergroundInside){
@@ -1608,9 +1636,11 @@ const ChristmasSceneContent=memo(function ChristmasSceneContent({
   <hemisphereLight args={[skyP.hemiSky,skyP.hemiGround,skyP.hemiIntensity]}/>
   <directionalLight position={[-32,26+skyP.sunElevation*36,-37]} intensity={skyP.keyIntensity} color={skyP.keyColor}/>
   <directionalLight position={[24,14,41]} intensity={skyP.fillIntensity} color={skyP.fillColor}/>
-  <VillageSky time={time} boosted={progress.shrineUnlocked||activeCinematic?.id==='observatory-aurora'} hideDome={tod.current!=='night'} showAurora={skyP.auroraStrength>.04}/>
+  <VillageSky time={time} boosted={progress.shrineUnlocked||activeCinematic?.id==='observatory-aurora'||activeCinematic?.id==='merry-christmas-sky'} hideDome={tod.current!=='night'} showAurora={skyP.auroraStrength>.04||activeCinematic?.id==='merry-christmas-sky'}/>
+  <MerryChristmasSkyShow active={activeCinematic?.id==='merry-christmas-sky'} started={activeCinematic?.started??0}/>
+  <StarlightSkyBeacon position={[-5.4,0,17.5]} onActivate={()=>onStartCinematic('merry-christmas-sky')}/>
   {showStars&&<Stars radius={157} depth={33} count={quality==='low'?570:1290} factor={2.45*skyP.starOpacity} saturation={.12} fade speed={.45}/>}
-  <VillageLandscape><VillagePaths/></VillageLandscape>
+  <VillageLandscape compact={quality==='low'||quality==='medium'}><VillagePaths/></VillageLandscape>
   <FrostedPineForest count={treeCount}/>
   <Snowfall playerRef={playerRef} count={snowCount} time={time} weatherMode={ceremonyKind==='lighting'?'snow':weatherMode}/>
   <StreetDressing onInteract={onInteract}/>
@@ -1621,6 +1651,7 @@ const ChristmasSceneContent=memo(function ChristmasSceneContent({
   <SantasCastle onEnter={()=>onInteract('castle-enter')} onSleighFlight={()=>onStartCinematic('sleigh-flight')}/>
   <GrandCathedralV5 onEnter={onEnterChurch} onRingBell={onRingChurchBell}/>
   <ChristmasGardensV5/>
+  <WorldComplications3D runtimeRef={complicationsRef} enabled={chaosEnabled} time={time}/>
   <MountainChapelV5 onEnter={onEnterChapel}/>
   <WorkshopCargoAnnexV5 onEnterWorkshop={onEnterWorkshop}/>
   <NorthernLightsObservatory onGaze={()=>onStartCinematic('observatory-aurora')}/>
@@ -1641,8 +1672,10 @@ const ChristmasSceneContent=memo(function ChristmasSceneContent({
   {/* Grand Christmas Plaza */}
   <GrandChristmasTreeV5 lights={ceremonyId==='tree'?ceremonyKind==='lighting':lightingActive}
    dancing={emote==='dance'||ceremonyKind==='lighting'} design={treeDesign} placements={treePlacements} onDecorate={()=>onInteract('grand-tree')}/>
-  {ceremonyId==='tree'&&<FestivalGuests progress={0} variant="plaza"/>}
-  {ceremonyId==='procession'&&<FestivalGuests progress={ceremonyProgress} variant="procession" lantern/>}
+  {ceremonyId==='tree'&&<FestivalGuests variant="plaza"/>}
+  {ceremonyId==='procession'&&<FestivalGuests variant="procession" lantern walking={ceremonyKind==='procession'}
+   walkStarted={ceremonyKind==='gather'?0:ceremonyStarted+christmasCeremonies.procession.cues[0].duration*1000}
+   walkDuration={christmasCeremonies.procession.cues[1].duration}/>}
   <MusicalFountain/>
   <CountdownClockTower/>
   <MiniCommunityTree design={treeDesign} onClick={()=>onInteract('mini-tree')}/>
@@ -1819,6 +1852,10 @@ export function ChristmasVillageExperience({onExit,active=true}:{onExit:()=>void
  const [undergroundInside,setUndergroundInside]=useState(false);
  const [chapelInside,setChapelInside]=useState(false);
  const [activeShop,setActiveShop]=useState<'cocoa'|'ginger'|'scarf'|'bells'|null>(null);
+ const [chaosEnabled,setChaosEnabled]=useState(true);
+ const complicationsRef=useRef<ComplicationRuntime>(createComplicationRuntime());
+ const [chaosHud,setChaosHud]=useState({score:0,combo:0,event:'none' as string});
+ const lastChaosHud=useRef(0);
  const [cocoaState,setCocoaState]=useState<CocoaState>({base:'dark',frothed:false,frothBonus:false,toppings:['marshmallows'],served:0});
  const [gingerState,setGingerState]=useState<GingerState>({shape:'man',baked:'raw',toppings:['icing'],boxed:0});
  const [scarfState,setScarfState]=useState<ScarfState>({color:'red',pattern:'striped',rows:1,crafted:0});
@@ -1826,6 +1863,8 @@ export function ChristmasVillageExperience({onExit,active=true}:{onExit:()=>void
  const [activeCinematic,setActiveCinematic]=useState<{id:CinematicId;started:number}|null>(null);
  const [obbyActive,setObbyActive]=useState(false);
  const [arcadeMode,setArcadeMode]=useState<ArcadeMode>(null);
+ const [sleighMode,setSleighMode]=useState<SleighMode>('timed');
+ const [sleighPaused,setSleighPaused]=useState(false);
  const [arcadeHud,setArcadeHud]=useState<ArcadeHudState|null>(null);
  const [arcadeProgress,setArcadeProgress]=useState<ArcadeProgress>(()=>loadArcadeProgress());
  const [treeDesign,setTreeDesign]=useState<TreeDesign>(()=>loadTreeDesign());
@@ -1848,6 +1887,8 @@ export function ChristmasVillageExperience({onExit,active=true}:{onExit:()=>void
  const [exitRequested,setExitRequested]=useState(false);
  const [stationVisit,setStationVisit]=useState<string|null>(null);
  const [rail,setRail]=useState<RailState>(()=>christmasRailway.sample(0));
+ const lastTrainStop=useRef<string|null>(null);
+ const cancelDeparture=useRef<(()=>void)|undefined>(undefined);
  const [candleStation,setCandleStation]=useState<CandleStation>('west');
  const [reflection,setReflection]=useState<'sit'|'kneel'|null>(null);
  const [quietView,setQuietView]=useState(false);
@@ -1929,7 +1970,9 @@ export function ChristmasVillageExperience({onExit,active=true}:{onExit:()=>void
   const next=change(sacredRef.current);
   sacredRef.current=next;
   setSacred(next);
-  if(!saveSacred(next))showToast('Browser storage is unavailable for this visit.');
+  const saved=saveSacred(next);
+  if(!saved)showToast('Browser storage is unavailable for this visit.');
+  return saved;
  },[showToast]);
  const closePanel=useCallback(()=>{
   setPanel(null);setQuietView(false);setReflection(null);
@@ -1939,7 +1982,8 @@ export function ChristmasVillageExperience({onExit,active=true}:{onExit:()=>void
   const now=performance.now();
   if(now-lastBell.current<145)return;
   lastBell.current=now;
-  setBellStrikes([now]);christmasAudio.playBell(index,44,-54);
+  setBellStrikes(previous=>{const next=[...previous];next[index%4]=now;return next;});
+  christmasAudio.playBell(index,44,-54);
  },[]);
  const openCandle=useCallback((station:CandleStation)=>{setCandleStation(station);setPanel('candle');},[]);
  const startCeremony=useCallback((id:CeremonyId)=>{
@@ -1948,7 +1992,10 @@ export function ChristmasVillageExperience({onExit,active=true}:{onExit:()=>void
  },[]);
  const chooseTreeSlot=useCallback((slot:string)=>{
   const previous=v6Ref.current.tree;
-  if(treeMode==='move'&&!treeSelected){setTreeSelected(slot);return;}
+  if(treeMode==='move'&&!treeSelected){
+   if(previous[slot])setTreeSelected(slot);else showToast('Choose a decoration you placed.');
+   return;
+  }
   const from=treeMode==='move'?treeSelected:null;
   const item=from?previous[from]:{kind:treeKind,color:treeColor};
   if(treeMode==='move'&&(!item||from===slot)){setTreeSelected(null);return;}
@@ -1989,62 +2036,96 @@ export function ChristmasVillageExperience({onExit,active=true}:{onExit:()=>void
  ])) as Record<CandleStation,(string|null)[]>,[sacred.candles]);
  const cargoColors=useMemo(()=>v6.gifts.filter(gift=>gift.state==='cargo').map(gift=>gift.paint),[v6.gifts]);
  const cue=ceremony?ceremonyCue(christmasCeremonies[ceremony.id],ceremonyTime):null;
+ const villageView=!passenger&&!arcadeMode&&!activeInterior&&!activeShop&&!castleInside&&!workshopInside&&
+  !undergroundInside&&!chapelInside&&!churchInside&&!discovery;
+ const ceremonyVisible=ceremony?.id==='tree'||ceremony?.id==='procession'?villageView:churchInside;
+
+ useEffect(()=>{
+  if(!activeCinematic)return;
+  const duration=cinematicMeta[activeCinematic.id].duration*1000;
+  const end=window.setTimeout(()=>setActiveCinematic(null),Math.max(0,activeCinematic.started+duration-Date.now()));
+  return ()=>window.clearTimeout(end);
+ },[activeCinematic]);
 
  useEffect(()=>{
   if(!active||!ceremony)return;
+  const program=christmasCeremonies[ceremony.id];
+  let activeIndex=0;
   const interval=window.setInterval(()=>{
    const elapsed=(performance.now()-ceremony.started)/1000;
-   if(ceremonyCue(christmasCeremonies[ceremony.id],elapsed))setCeremonyTime(elapsed);
+   const step=ceremonyCue(program,elapsed);
+   if(step){
+    if(step.index!==activeIndex){activeIndex=step.index;setCeremonyTime(elapsed);}
+   }
    else{
     setEventComplete(christmasCeremonies[ceremony.id].title+' complete.');
     setCeremony(null);setProcessionLantern(false);
    }
-  },ceremony.id==='procession'?125:250);
+  },240);
   return ()=>window.clearInterval(interval);
  },[active,ceremony]);
 
+ const lastProcession=useRef(-1);
  useEffect(()=>{
   if(!active||ceremony)return;
   const timer=window.setInterval(()=>{
-   if(!document.hidden&&trainSeconds(epoch)%240>=180&&trainSeconds(epoch)%240<182)startCeremony('procession');
+   const seconds=trainSeconds(epoch);
+   const occurrence=Math.floor(seconds/processionSchedule.period);
+   const sinceStart=seconds%processionSchedule.period-processionSchedule.offset;
+   if(!document.hidden&&occurrence!==lastProcession.current&&sinceStart>=0&&sinceStart<2.5){
+    lastProcession.current=occurrence;
+    startCeremony('procession');
+   }
   },1000);
   return ()=>window.clearInterval(timer);
  },[active,ceremony,epoch,startCeremony]);
 
  const heardCue=useRef('');
  useEffect(()=>{
-  if(!active||!ceremony||!cue)return;
-  const nearby=ceremony.id==='tree'||ceremony.id==='procession'
-   ?!churchInside&&!workshopInside&&!undergroundInside&&!chapelInside
-   :churchInside;
-  if(!nearby)return;
-  const key=`${ceremony.started}:${cue.index}`;
+  if(!active||!ceremony||cue?.kind!=='lighting')return;
+  const key=String(ceremony.started);
+  if(heardCue.current===key)return;
+  heardCue.current=key;
+  setLights(true);
+  if(villageView&&!photoMode&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+   setActiveCinematic({id:'tree-lighting',started:Date.now()});
+  }
+ },[active,ceremony,cue?.kind,villageView,photoMode]);
+
+ useEffect(()=>{
+  if(!active||!ceremony||!cue||!ceremonyVisible||quietView||photoMode)return;
+  const current=ceremonyCue(christmasCeremonies[ceremony.id],(performance.now()-ceremony.started)/1000);
+  if(!current||current.index!==cue.index)return;
   const timers:number[]=[];
-  const schedule=(ms:number,action:()=>void)=>timers.push(window.setTimeout(action,ms));
-  let utterance:SpeechSynthesisUtterance|undefined;
+  const schedule=(ms:number,action:()=>void)=>{
+   const delay=ms-current.elapsed*1000;
+   if(delay>-200)timers.push(window.setTimeout(()=>{if(!document.hidden)action();},Math.max(0,delay)));
+  };
+  let stopRecording:(()=>void)|undefined;
+  const speech=cue.kind==='reading'||cue.kind==='sermon';
+  const volume=speech?audioSettings.dialogue:audioSettings.music;
+  const track=cue.kind==='reading'?'reading':cue.kind==='sermon'?'reflection':
+   cue.kind==='procession'||cue.kind==='lighting'?'procession':null;
+  const duck=cue.kind==='quiet'||cue.kind==='choir'||track!==null&&volume>0;
+  if(duck)christmasAudio.duckMusic(cue.kind==='quiet'?0:.08);
   if(cue.kind==='bells'){
    [0,2,4,5].forEach((note,i)=>schedule(i*530,()=>ringBell(note)));
-  }else if(cue.kind==='choir'||cue.kind==='procession'||cue.kind==='lighting'){
+  }else if(cue.kind==='choir'&&!audioSettings.muted&&volume>0){
    silentNight.forEach((note,i)=>schedule(i*720,()=>christmasAudio.playOrgan(note,true)));
-  }else if((cue.kind==='reading'||cue.kind==='sermon')&&!audioSettings.muted&&audioSettings.sfx>0&&'speechSynthesis' in window){
-   const voice=window.speechSynthesis.getVoices().find(voice=>voice.localService&&voice.lang.startsWith('en'));
-   if(voice){
-    utterance=new SpeechSynthesisUtterance(cue.text);utterance.voice=voice;utterance.volume=audioSettings.sfx;utterance.rate=.86;
-    window.speechSynthesis.speak(utterance);
-   }
+  }else if(track&&audioReady&&!audioSettings.muted&&volume>0){
+   stopRecording=christmasAudio.playRecording(track,performance.now()-current.elapsed*1000);
   }
-  if(cue.kind==='lighting'&&heardCue.current!==key){
-   setLights(true);setActiveCinematic({id:'tree-lighting',started:Date.now()});
-  }
-  heardCue.current=key;
-  return ()=>{timers.forEach(timer=>window.clearTimeout(timer));if(utterance)window.speechSynthesis.cancel();};
- // A cue owns its timers until the cue, audibility, or scene changes.
- },[active,ceremony,cue?.index,churchInside,workshopInside,undergroundInside,chapelInside,ringBell,audioSettings.muted,audioSettings.sfx]);
+  return ()=>{
+   timers.forEach(timer=>window.clearTimeout(timer));
+   if(duck)christmasAudio.duckMusic(1);
+   stopRecording?.();
+  };
+ },[active,ceremony,cue?.index,ceremonyVisible,quietView,photoMode,ringBell,audioReady,audioSettings.muted,audioSettings.music,audioSettings.dialogue]);
 
  useEffect(()=>{
   if(active)return;
-  closePanel();setPassenger(null);setStationWait(null);setExitRequested(false);
-  setCeremony(null);setProcessionLantern(false);setArcadeMode(null);setArcadeHud(null);
+  closePanel();setPassenger(null);setStationWait(null);setExitRequested(false);setStationVisit(null);
+  setCeremony(null);setProcessionLantern(false);setArcadeMode(null);setArcadeHud(null);setActiveCinematic(null);
  },[active,closePanel]);
  useEffect(()=>()=>window.clearTimeout(factoryTimer.current),[]);
 
@@ -2223,14 +2304,26 @@ export function ChristmasVillageExperience({onExit,active=true}:{onExit:()=>void
  const leaveTrain=useCallback(()=>{
   const station=railStation(christmasRailway.sample(trainSeconds(epoch)).stoppedAt);
   if(!station){setExitRequested(value=>!value);return;}
+  if(station.id==='train-market')moveGift('unload',station.id);
   teleportRef.current=stationSpawn(station);
   setPassenger(null);setExitRequested(false);setStationVisit(station.id);setPanel('rail');
   showToast(`Arrived at ${station.label}.`);
- },[epoch,showToast]);
+ },[epoch,moveGift,showToast]);
+ useEffect(()=>()=>{
+  cancelDeparture.current?.();
+  cancelDeparture.current=undefined;
+  lastTrainStop.current=null;
+ },[active]);
  useEffect(()=>{
   if(!active)return;
   const tick=()=>{
    const current=christmasRailway.sample(trainSeconds(epoch));
+   if((villageView||passenger)&&lastTrainStop.current&&!current.stoppedAt&&current.speed<3){
+    const station=railStation(lastTrainStop.current);
+    cancelDeparture.current?.();
+    cancelDeparture.current=christmasAudio.playRecording('express-departure',performance.now(),passenger?undefined:station?.position);
+   }
+   lastTrainStop.current=current.stoppedAt;
    if(current.stoppedAt==='train'&&v6Ref.current.gifts.some(gift=>gift.state==='queued'))moveGift('load','train');
    if(panel==='rail'||passenger||stationWait){
     setRail(before=>before.next===current.next&&before.stoppedAt===current.stoppedAt&&Math.ceil(before.seconds)===Math.ceil(current.seconds)?before:current);
@@ -2246,7 +2339,7 @@ export function ChristmasVillageExperience({onExit,active=true}:{onExit:()=>void
   tick();
   const timer=window.setInterval(tick,220);
   return ()=>window.clearInterval(timer);
- },[active,boardTrain,epoch,exitRequested,leaveTrain,moveGift,panel,passenger,stationWait]);
+ },[active,boardTrain,epoch,exitRequested,leaveTrain,moveGift,panel,passenger,stationWait,villageView]);
 
  const collectDiscovery=useCallback(()=>{
   if(!discovery||progressRef.current.keepsakes.includes(discovery))return;
@@ -2446,6 +2539,8 @@ export function ChristmasVillageExperience({onExit,active=true}:{onExit:()=>void
   if(railStation(id)){boardTrain(id);return;}
   if(id==='grand-tree'){setPanel('tree');setTreeMode('place');setTreeSelected(null);return;}
   if(id==='market-gift-delivery'){
+   const {x,z}=playerRef.current;
+   if(Math.hypot(x-maribel.x,z-maribel.z)>4.2)return;
    if(v6Ref.current.gifts.some(gift=>gift.state==='unloaded')){
     moveGift('deliver','train-market');
     christmasAudio.playGiftOpen();showToast('Maribel received your workshop gifts.');
@@ -2546,16 +2641,16 @@ export function ChristmasVillageExperience({onExit,active=true}:{onExit:()=>void
    const [x,z]=stop.position;put(stop.id,'North Star Express · '+stop.label,'🚂',x,z,5);
   }
   if(v6.gifts.some(gift=>gift.state==='unloaded')){
-   const [x,z]=railStation('train-market')!.position;
-   put('market-gift-delivery','Deliver factory gifts to Maribel','🎁',x+3,z,6);
+   put('market-gift-delivery','Deliver factory gifts to Maribel','🎁',maribel.x,maribel.z,4);
   }
-  put('chapel-enter','Enter Mountain Chapel','⛰️',92,-16,5.8);
+  put('chapel-enter','Enter Mountain Chapel','⛰️',98,-13.5,5.8);
   for(const h of villageHouses){
    put('bell:'+h.id,progress.hasDeliverySack&&!progress.deliveredHouses.includes(h.id)?`Deliver gift to ${h.name}`:`Ring ${h.name} doorbell`,'🔔',h.doorX,h.doorZ,3.8);
    items.at(-1)!.secondary={label:'Go inside',action:()=>enterHouse(h)};
   }
   put('secret-cabin','Enter Aurora Cabin','🔥',-48,69,4.8);
   put('castle-enter',"Enter Santa's Castle",'🏰',0,-99.5,4.8);
+  put('cin:merry-christmas-sky','Light "Merry Christmas" Sky','✨',-5.4,17.5,5.2);
   put('cin:observatory-aurora','Gaze through Telescope','🔭',92,-64,12);
   put('cin:festival-fireworks','Launch Festival Fireworks','🎆',84,57.4,5.5);
   put('cin:ski-run','Start Downhill Sled Run','🎿',7,67,5.2);
@@ -2634,11 +2729,11 @@ export function ChristmasVillageExperience({onExit,active=true}:{onExit:()=>void
  },[activate,activeInterior,activeShop,castleInside,churchInside,discovery,panel,passenger,photoMode,ride,visibleInteractions]);
 
  const handleKeyAction=useCallback((e:KeyboardEvent)=>{
-  if(e.repeat||e.target instanceof HTMLInputElement||e.target instanceof HTMLTextAreaElement||e.target instanceof HTMLSelectElement)return;
+  if(e.repeat||e.key!=='Escape'&&e.target instanceof HTMLElement&&e.target.closest('input,textarea,select,button,[contenteditable]'))return;
   const k=e.key.toLowerCase();
   if(k==='escape'&&activeCinematic){setActiveCinematic(null);return;}
   if(k==='escape'&&photoMode){setPhotoMode(false);return;}
-  if(panel||controlsPaused||e.defaultPrevented)return;
+  if(panel||arcadeMode||controlsPaused||e.defaultPrevented)return;
   if(passenger){if(k==='f')leaveTrain();return;}
   if(k==='c'){setFirstPerson(v=>!v);showToast(firstPerson?'Third-person camera':'First-person camera');return;}
   if(k==='v'){setPhotoMode(value=>!value);return;}
@@ -2651,7 +2746,7 @@ export function ChristmasVillageExperience({onExit,active=true}:{onExit:()=>void
    const vehicle=vehiclesRef.current.find(item=>item.id===drivingId);
    christmasAudio.playHorn(vehicle?getVehicleById(vehicle.type).soundProfile:'sleigh');
   }else if(k==='e'&&prompt)activate(prompt.id);
- },[activate,activeInterior,activeShop,castleInside,churchInside,controlsPaused,discovery,drivingId,endRide,leaveTrain,panel,passenger,photoMode,prompt,ride,stopDriving]);
+ },[activate,activeInterior,activeShop,arcadeMode,castleInside,churchInside,controlsPaused,discovery,drivingId,endRide,leaveTrain,panel,passenger,photoMode,prompt,ride,stopDriving]);
 
  useEffect(()=>{
   if(!active)return;
@@ -2660,7 +2755,7 @@ export function ChristmasVillageExperience({onExit,active=true}:{onExit:()=>void
  },[active,handleKeyAction]);
 
  const handleTeleport=useCallback((zone:VillageZone)=>{
-  closePanel();setPassenger(null);setStationWait(null);setExitRequested(false);setStationVisit(null);setDrivingId(null);
+  closePanel();setPassenger(null);setStationWait(null);setExitRequested(false);setStationVisit(null);setDrivingId(null);setActiveCinematic(null);
   teleportRef.current=[...zone.teleport];
   setActiveInterior(null);setCastleInside(false);setChurchInside(false);setWorkshopInside(false);setUndergroundInside(false);setChapelInside(false);setActiveShop(null);setDiscovery(null);setRide(null);setSeated(false);setPrompt(null);
   updateProgress(p=>p.visitedZones.includes(zone.id)?p:{...p,visitedZones:[...p.visitedZones,zone.id]});
@@ -2900,11 +2995,23 @@ export function ChristmasVillageExperience({onExit,active=true}:{onExit:()=>void
   christmasAudio.updateVehicle(profile as ReturnType<typeof getVehicleById>['soundProfile']|null,speed);
  },[activeInterior,activeShop,castleInside,chapelInside,churchInside,discovery,undergroundInside,workshopInside]);
 
- const dpr=quality==='low'?.8:Math.min(typeof window==='undefined'?1:window.devicePixelRatio,quality==='high'?1.8:1.35);
+ const dpr=quality==='low'?.68:Math.min(typeof window==='undefined'?1:window.devicePixelRatio,quality==='high'?1.8:1.35);
  const filterCss=photoMode?photoFilterCss(photo):'none';
  const unlockedCount=villageAchievements.filter(a=>a.check(progress)).length;
 
- const startArcade=useCallback((mode:ArcadeMode)=>{
+ const resetArcadeInput=()=>{
+  arcadeInputRef.current={fire:false,left:false,right:false,up:false,down:false,jump:false};
+ };
+ const startArcade=useCallback((mode:ArcadeMode,course?:SleighMode)=>{
+  if(mode==='tunnel'&&!course){
+   arcadeExit.current=undergroundInside?cavernExit.current:[-24.8,13.3,0];
+   setArcadeMode(null);setArcadeHud(null);setPanel('sleigh');
+   return;
+  }
+  if(mode==='tunnel'&&course)setSleighMode(course);
+  if(mode!=='tunnel')arcadeExit.current=null;
+  setSleighPaused(false);
+  setToast('');setPrompt(null);
   closePanel();setPassenger(null);setStationWait(null);setExitRequested(false);
   void ensureAudio();
   if(mode==='obby'){
@@ -2925,12 +3032,12 @@ export function ChristmasVillageExperience({onExit,active=true}:{onExit:()=>void
   }
   setObbyActive(false);setDrivingId(null);setRide(null);setSeated(false);
   setActiveInterior(null);setCastleInside(false);setChurchInside(false);setWorkshopInside(false);setUndergroundInside(false);setChapelInside(false);setActiveShop(null);setDiscovery(null);
-  arcadeInputRef.current={fire:false,left:false,right:false,up:false,down:false,jump:false};
+  resetArcadeInput();
   setArcadeHud(null);
   setArcadeRunKey(k=>k+1);
   setArcadeMode(mode);
   if(mode)christmasAudio.playCelebrate();
- },[closePanel,ensureAudio,showToast]);
+ },[closePanel,ensureAudio,showToast,undergroundInside]);
 
  const handleArcadeWin=useCallback((mode:'liminal'|'train'|'arena'|'tunnel',coins:number,badge:string,score:number)=>{
   setArcadeProgress(prev=>{
@@ -3005,11 +3112,13 @@ export function ChristmasVillageExperience({onExit,active=true}:{onExit:()=>void
   if(destination==='factory')setPanel('factory');
  };
  const openSleighCourse=()=>{
-  if(undergroundInside)arcadeExit.current=cavernExit.current;
+  arcadeExit.current=undergroundInside?cavernExit.current:[-24.8,13.3,0];
   setPanel('sleigh');
  };
- const finishArcade=()=>{
-  if(arcadeExit.current)teleportRef.current=arcadeExit.current;
+ const finishArcade=(scenicExit=false)=>{
+  if(scenicExit)teleportRef.current=[99.2,-42,Math.PI];
+  else if(arcadeExit.current)teleportRef.current=arcadeExit.current;
+  resetArcadeInput();
   arcadeExit.current=null;
   setArcadeMode(null);setArcadeHud(null);
  };
@@ -3017,17 +3126,41 @@ export function ChristmasVillageExperience({onExit,active=true}:{onExit:()=>void
  const exitCurrentInterior=()=>passenger?leaveTrain():castleInside?activate('exit-castle'):churchInside?activate('exit-church'):
   workshopInside?activate('exit-workshop'):undergroundInside?activate('exit-cavern'):chapelInside?activate('exit-chapel'):
   activeShop?activate('exit-shop'):discovery?leaveDiscovery():enterHouse(null);
+ const joinProcession=()=>{
+  if(processionLantern){setProcessionLantern(false);closePanel();return;}
+  if(ceremony?.id!=='procession')return;
+  const [gather,walk]=christmasCeremonies.procession.cues;
+  const elapsed=(performance.now()-ceremony.started)/1000;
+  const {x,z,yaw}=processionPosition((elapsed-gather.duration)/walk.duration);
+  const point=resolveCollisions(x-2.5,z+2,.65);
+  handleTeleport(villageZones[0]);
+  teleportRef.current=[point.x,point.z,yaw];
+  setProcessionLantern(true);
+ };
+ const visitMaribel=()=>{
+  handleTeleport(villageZones.find(zone=>zone.id==='market')!);
+  const approach=resolveCollisions(maribel.x+1.5,maribel.z+.5,.65);
+  teleportRef.current=[approach.x,approach.z,-Math.PI/2];
+ };
  const receiveCocoa=()=>{setHeldItem('cocoa');triggerEmote('sip');showToast('The lounge attendant serves a mug of hot chocolate.');};
  const speakConductor=()=>showToast(`Conductor · ${railHere?'We are at '+railHere.label:'Our next stop is '+railNext?.label}.`);
  const seatPassenger=()=>setPassenger(previous=>previous?{...previous,seated:!previous.seated}:previous);
 
- return <div id={active?'main':undefined} className="cv-root" inert={!active} style={{visibility:active?undefined:'hidden'}}>
+ return <div id={active?'main':undefined} className="cv-root" data-quiet={quietView||undefined} inert={!active} style={{visibility:active?undefined:'hidden'}}>
   <div ref={canvasWrapRef} className="cv-canvas" style={{filter:filterCss}}>
    <Canvas frameloop={active?'always':'never'} camera={{position:[0,6,30],fov:55,near:.12,far:300}} dpr={dpr} gl={{antialias:quality!=='low',preserveDrawingBuffer:true}}>
     {arcadeMode==='liminal'?<LiminalTrainGame avatar={avatar} controlsPaused={controlsPaused||!active} inputRef={arcadeInputRef} runKey={arcadeRunKey} onHud={setArcadeHud} onWin={(c,b,sc)=>handleArcadeWin('liminal',c,b,sc)} onSound={handleArcadeSound}/>:
      arcadeMode==='train'?<MonsterTrainDefense avatar={avatar} controlsPaused={controlsPaused||!active} inputRef={arcadeInputRef} runKey={arcadeRunKey} onHud={setArcadeHud} onWin={(c,b,sc)=>handleArcadeWin('train',c,b,sc)} onSound={handleArcadeSound}/>:
      arcadeMode==='arena'?<ToyboxArenaGame avatar={avatar} controlsPaused={controlsPaused||!active} inputRef={arcadeInputRef} runKey={arcadeRunKey} onHud={setArcadeHud} onWin={(c,b,sc)=>handleArcadeWin('arena',c,b,sc)} onSound={handleArcadeSound}/>:
-     arcadeMode==='tunnel'?<SleighTunnelGame avatar={avatar} controlsPaused={controlsPaused||!active} inputRef={arcadeInputRef} runKey={arcadeRunKey} onHud={setArcadeHud} onWin={(c,b,sc)=>handleArcadeWin('tunnel',c,b,sc)} onSound={handleArcadeSound}/>:
+     arcadeMode==='yard'?<WorkshopYardGame key={arcadeRunKey} controlsPaused={controlsPaused||sleighPaused||!active} inputRef={arcadeInputRef} onHud={setArcadeHud} onSound={handleArcadeSound}/>:
+     arcadeMode==='tunnel'?<SleighTunnelGame key={arcadeRunKey} avatar={avatar} controlsPaused={controlsPaused||!active} inputRef={arcadeInputRef} runKey={arcadeRunKey}
+      mode={sleighMode} paused={sleighPaused} epoch={epoch} onHud={setArcadeHud} onWin={(c,b,sc)=>handleArcadeWin('tunnel',c,b,sc)} onSound={handleArcadeSound}
+      onRecord={(seconds,score)=>updateV6(save=>{
+       const previous=save.records[sleighMode];
+       return {...save,records:{...save.records,[sleighMode]:{
+        seconds:Math.min(seconds,previous?.seconds??Infinity),score:Math.max(score,previous?.score??0),
+       }}};
+      })}/>:
     <ChristmasSceneContent
      avatar={avatar}
      emote={emote}
@@ -3069,7 +3202,7 @@ export function ChristmasVillageExperience({onExit,active=true}:{onExit:()=>void
      churchInside={churchInside}
      onEnterChurch={()=>activate('church-enter')}
      onExitChurch={()=>activate('exit-church')}
-     onRingChurchBell={()=>setPanel('music')}
+     onRingChurchBell={()=>setPanel('music')} onPlayBell={ringBell}
      candleColors={candleColors} bellStrikes={bellStrikes} onLightCandle={openCandle}
      reflection={reflection} reflecting={panel==='reflection'} quietView={quietView}
      treeEditing={panel==='tree'} treeRotation={treeRotation} treePlacements={v6.tree}
@@ -3077,11 +3210,12 @@ export function ChristmasVillageExperience({onExit,active=true}:{onExit:()=>void
      railEpoch={epoch} passenger={passenger} onPassengerSeat={seatPassenger} onConductor={speakConductor}
      factoryDraft={v6.draft} factoryTesting={factoryTest} dispatchAnimation={dispatchAnimation} cargoColors={cargoColors}
      ceremonyKind={cue?.kind??null} ceremonyId={ceremony?.id??null}
-     ceremonyProgress={cue?.kind==='procession'?cue.elapsed/cue.duration:cue?.kind==='bells'?1:0}
+     ceremonyStarted={ceremony?.started??0}
      workshopInside={workshopInside}
      onEnterWorkshop={()=>activate('workshop-enter')}
      onExitWorkshop={()=>activate('exit-workshop')}
      onOpenWorkshopBench={()=>setPanel('factory')}
+     onToggleConveyor={()=>setToyRunning(value=>!value)}
      undergroundInside={undergroundInside}
      onEnterCavern={()=>activate('cavern-enter')}
      onNorthCavern={()=>activate('cavern-north')}
@@ -3134,13 +3268,37 @@ export function ChristmasVillageExperience({onExit,active=true}:{onExit:()=>void
      treeDesign={treeDesign}
      trainTurbo={trainTurbo}
      onEnterTunnel={openSleighCourse}
+     chaosEnabled={chaosEnabled}
+     complicationsRef={complicationsRef}
+     onChaosEvent={(msg,burst,coins,sound)=>{
+      if(burst)spawnBurst(burst.x,burst.y,burst.z,burst.color);
+      if(coins>0)awardCoins(coins);
+      if(sound==='boost'||sound==='bounce'||sound==='star')christmasAudio.playStarCollect();
+      else if(sound==='event')christmasAudio.playCelebrate();
+      else if(sound==='bonk')christmasAudio.playSnowball(true);
+      if(msg)showToast(msg);
+      const now=performance.now();
+      if(now-lastChaosHud.current>120){
+       lastChaosHud.current=now;
+       const rt=complicationsRef.current;
+       setChaosHud({score:rt.score,combo:rt.combo,event:rt.event});
+      }
+     }}
+     onSpriteHit={(x,y,z)=>{
+      spawnBurst(x,y,z,'#c084fc');
+      christmasAudio.playSnowball(true);
+      awardCoins(15,'Sprite Bonker');
+      showToast('🎯 Bonked a Frost Sprite! +15 Coins & +60 pts!');
+      const rt=complicationsRef.current;
+      setChaosHud({score:rt.score,combo:rt.combo,event:rt.event});
+     }}
     />}
    </Canvas>
   </div>
 
   <ChristmasVillageHUD
    hud={hud}
-   prompt={panel||passenger?null:prompt}
+   prompt={panel||passenger||arcadeMode?null:prompt}
    interiorMovement={!!passenger&&!passenger.scenic||churchInside||chapelInside||workshopInside||undergroundInside}
    toast={toast}
    avatar={avatar}
@@ -3166,8 +3324,11 @@ export function ChristmasVillageExperience({onExit,active=true}:{onExit:()=>void
    arcadeHud={arcadeHud}
    arcadeProgress={arcadeProgress}
    onStartArcade={startArcade}
-   onExitArcade={finishArcade}
-   onReplayArcade={()=>{setArcadeHud(null);setArcadeRunKey(k=>k+1);}}
+   onExitArcade={()=>finishArcade()}
+   onScenicArcadeExit={()=>finishArcade(true)}
+   arcadePaused={sleighPaused}
+   onPauseArcade={()=>{resetArcadeInput();setSleighPaused(value=>!value);}}
+   onReplayArcade={()=>{resetArcadeInput();setSleighPaused(false);setArcadeHud(null);setArcadeRunKey(k=>k+1);}}
    onArcadeInput={(patch)=>{Object.assign(arcadeInputRef.current,patch);}}
    trainTurbo={trainTurbo}
    onToggleTrainTurbo={()=>{setTrainTurbo(v=>{const next=!v;showToast(next?'⚡ Polar Express Turbo 2× ON!':'🚂 Polar Express Normal Speed');christmasAudio.playHorn('sleigh');return next;});}}
@@ -3175,6 +3336,8 @@ export function ChristmasVillageExperience({onExit,active=true}:{onExit:()=>void
    onOpenTreeStudio={()=>setStudioOpen('tree')}
    onOpenWorkshopStudio={()=>setStudioOpen('workshop')}
    onOpenWorld={openPlayableWorld}
+   chaosHud={{enabled:chaosEnabled,score:chaosHud.score,combo:chaosHud.combo,eventLabel:mysteryEventMeta[chaosHud.event as keyof typeof mysteryEventMeta]?.label??''}}
+   onToggleChaos={()=>setChaosEnabled(v=>{const next=!v;showToast(next?'🎭 Chaos Mode ON: snowballs, wind, sprites & events!':'🌿 Chill Mode: peaceful village stroll (boosts stay!)');return next;})}
    onStartObby={startObby}
    onExitObby={exitObby}
    onResetObby={()=>{
@@ -3235,7 +3398,7 @@ export function ChristmasVillageExperience({onExit,active=true}:{onExit:()=>void
   {!panel&&!controlsPaused&&!studioOpen&&!photoMode&&!arcadeMode&&!obbyActive&&!passenger&&
    <button type="button" className="cv-chip cv-v6-launch" onClick={()=>setPanel('guide')}>Village activities</button>}
   {!panel&&!controlsPaused&&!photoMode&&!arcadeMode&&<div className="cv-v6-actions">
-   {workshopInside&&<Chip action={()=>setPanel('factory')}>{v6.draft?'Resume toy':'Start a toy'}</Chip>}
+   {workshopInside&&<><Chip action={()=>setPanel('factory')}>{v6.draft?'Resume toy':'Start a toy'}</Chip><Chip action={()=>startArcade('yard')}>Drive the yard engine</Chip></>}
    {(churchInside||chapelInside)&&<>
     {churchInside?<><Chip action={()=>openCandle('west')}>West candles</Chip><Chip action={()=>openCandle('east')}>East candles</Chip></>:<Chip action={()=>openCandle('chapel')}>Chapel candles</Chip>}
     <Chip action={()=>setPanel('reflection')}>Prayer and reflection</Chip>
@@ -3255,7 +3418,7 @@ export function ChristmasVillageExperience({onExit,active=true}:{onExit:()=>void
      <Chip action={()=>openVillageDestination('chapel')}>Visit the Mountain Chapel</Chip>
      <Chip action={()=>setPanel('events')}>Christmas events</Chip>
     </Chips>
-    {v6.gifts.some(gift=>gift.state==='unloaded')&&<Chip action={()=>visitStation('train-market')}>Take the gifts to Maribel</Chip>}
+    {v6.gifts.some(gift=>gift.state==='unloaded')&&<Chip action={visitMaribel}>Take the gifts to Maribel</Chip>}
    </ActivityPanel>}
    {panel==='tree'&&<ActivityPanel title="Grand Christmas tree" onClose={closePanel}>
     <p>Choose a decoration, then tap an attachment point on the tree. You can also select a point below.</p>
@@ -3282,7 +3445,7 @@ export function ChristmasVillageExperience({onExit,active=true}:{onExit:()=>void
     <FactoryControls draft={v6.draft} change={changeDraft} onFinish={finishToy} gifts={v6.gifts} onQueue={id=>moveGift('queue',null,id)} onDepot={()=>visitStation('train')}
      onTest={(name,complete)=>{
       window.clearTimeout(factoryTimer.current);setFactoryTest(true);triggerEmote('wave');christmasAudio.playBell(2,0,-48);
-      factoryTimer.current=window.setTimeout(()=>{complete();setFactoryTest(false);showToast(name+' passed.');},1150);
+      factoryTimer.current=window.setTimeout(()=>{complete();setFactoryTest(false);showToast(name+' passed.');},name.includes('lap')?2800:1500);
      }}/>
    </ActivityPanel>}
    {panel==='rail'&&<ActivityPanel title={passenger?'North Star Express · Passenger':'North Star Express · Route'} onClose={closePanel}>
@@ -3303,12 +3466,16 @@ export function ChristmasVillageExperience({onExit,active=true}:{onExit:()=>void
      {rail.stoppedAt==='train-market'&&v6.gifts.some(gift=>gift.state==='cargo')&&<Chip action={()=>moveGift('unload','train-market')}>Unload gifts for Maribel</Chip>}
      <Chip action={leaveTrain}>{railHere?'Disembark at '+railHere.label:exitRequested?'Cancel next-stop exit':'Disembark at next station'}</Chip>
     </>:<>
-     {stationVisit&&<p>{railStation(stationVisit)?.label}</p>}
+     {stationVisit&&<p>{railStation(stationVisit)?.label}{stationWait&&rail.stoppedAt!==stationVisit?
+     ' · boards in '+Math.ceil(christmasRailway.untilStop(stationVisit,trainSeconds(epoch))??0)+'s':''}</p>}
      {stationVisit&&<Chip action={()=>stationWait?setStationWait(null):boardTrain(stationVisit)}>
       {stationWait?'Cancel boarding request':rail.stoppedAt===stationVisit?'Board North Star Express':'Wait for North Star Express'}
      </Chip>}
-     {stationVisit==='train'&&<p>{v6.gifts.filter(gift=>gift.state==='queued').length} gifts waiting · {cargoColors.length} loaded on the train</p>}
-     {stationVisit==='train-market'&&v6.gifts.some(gift=>gift.state==='unloaded')&&<Chip action={()=>{activate('market-gift-delivery');}}>Deliver gifts to Maribel</Chip>}
+     {stationVisit==='train'&&<>
+      <p>{v6.gifts.filter(gift=>gift.state==='queued').length} gifts waiting · {cargoColors.length} loaded on the train</p>
+      <Chip action={()=>startArcade('yard')}>Drive the yard engine</Chip>
+     </>}
+     {stationVisit==='train-market'&&v6.gifts.some(gift=>gift.state==='unloaded')&&<Chip action={visitMaribel}>Visit Maribel to deliver gifts</Chip>}
      <details open={!stationVisit}><summary>Stations in route order</summary>
       <ol>{christmasRailway.stops.map(stop=><li key={stop.id}><Chip action={()=>visitStation(stop.id)}>{stop.label}</Chip></li>)}</ol>
      </details>
@@ -3324,7 +3491,7 @@ export function ChristmasVillageExperience({onExit,active=true}:{onExit:()=>void
    </ActivityPanel>}
    {panel==='reflection'&&<ActivityPanel title="Prayer and reflection" onClose={closePanel}>
     <Chip pressed={quietView} action={()=>setQuietView(value=>!value)}>Quiet camera</Chip>
-    <ReflectionControls prayer={sacred.prayer} onSave={prayer=>{updateSacred(previous=>({...previous,prayer}));showToast('Private reflection saved on this browser.');}}
+    <ReflectionControls prayer={sacred.prayer} onSave={prayer=>{if(updateSacred(previous=>({...previous,prayer})))showToast('Private reflection saved on this browser.');}}
      pose={reflection} onPose={setReflection} volume={audioSettings.music} onVolume={music=>updateAudio({...audioSettings,music})}/>
    </ActivityPanel>}
    {panel==='music'&&<ActivityPanel title="Cathedral bells and pipe organ" onClose={closePanel}>
@@ -3342,19 +3509,26 @@ export function ChristmasVillageExperience({onExit,active=true}:{onExit:()=>void
      <Chip action={()=>{openVillageDestination('church');closePanel();startCeremony('vigil');}}>Join Christmas Eve vigil</Chip>
      <Chip action={()=>{handleTeleport(villageZones[0]);startCeremony('procession');}}>Start candlelight procession</Chip>
     </Chips>
-    {ceremony?.id==='procession'&&<Chip action={()=>{setProcessionLantern(value=>!value);closePanel();}}>{processionLantern?'Return lantern':'Join with a lantern'}</Chip>}
+    {ceremony?.id==='procession'&&<Chip action={joinProcession}>{processionLantern?'Return lantern':'Join with a lantern'}</Chip>}
     {ceremony&&<Chip action={()=>{setCeremony(null);setProcessionLantern(false);closePanel();}}>End this event</Chip>}
     {eventComplete&&<p>{eventComplete}</p>}
    </ActivityPanel>}
    {panel==='sleigh'&&<ActivityPanel title="Magical sleigh course" onClose={closePanel}>
-    <p>Follow the crystal lanes and collect gifts. The express runs behind the cavern barrier.</p>
-    <Chip action={()=>startArcade('tunnel')}>Start timed course</Chip>
+    <p>Follow the crystal lanes and collect gifts. Green gates save your checkpoint.</p>
+    <Chips>{(Object.keys(sleighCourses) as SleighMode[]).map(mode=><Chip key={mode} action={()=>startArcade('tunnel',mode)}>{sleighCourses[mode].label}</Chip>)}</Chips>
+    <Chip action={()=>{if(!undergroundInside)openVillageDestination('cavern');else closePanel();}}>Explore the caverns freely</Chip>
+    {Object.entries(v6.records).length>0&&<details><summary>Personal bests</summary><ul>
+     {(Object.keys(sleighCourses) as SleighMode[]).map(mode=>{
+      const best=v6.records[mode];
+      return best&&<li key={mode}>{sleighCourses[mode].label} · {best.seconds.toFixed(1)}s · {best.score} pts</li>;
+     })}
+    </ul></details>}
    </ActivityPanel>}
   </>}
-  {cue&&(ceremony?.id==='tree'||ceremony?.id==='procession'||churchInside)&&!arcadeMode&&!quietView&&
+  {cue&&ceremonyVisible&&!quietView&&
    <div className="cv-v6-caption" role="status"><strong>{cue.title}</strong>{cue.text}</div>}
-  {ceremony?.id==='procession'&&!panel&&!controlsPaused&&!churchInside&&<div className="cv-v6-actions">
-   <Chip action={()=>setProcessionLantern(value=>!value)}>{processionLantern?'Return lantern':'Join with a lantern'}</Chip>
+  {ceremony?.id==='procession'&&villageView&&!panel&&!controlsPaused&&<div className="cv-v6-actions">
+   <Chip action={joinProcession}>{processionLantern?'Return lantern':'Join with a lantern'}</Chip>
    {cue?.kind==='bells'&&<Chip action={()=>{openVillageDestination('church');startCeremony('service');}}>Enter cathedral for service</Chip>}
   </div>}
   {activeShop&&<InteractiveShopPanel

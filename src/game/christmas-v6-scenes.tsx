@@ -7,7 +7,7 @@ import {characterPresets} from './avatar';
 import {villageGround} from './christmas-village-v2';
 import {christmasRailway,railCarOffsets,railTunnel,trainSeconds} from './christmas-railway';
 import {Timber} from './christmas-landscape';
-import {processionRoute} from './christmas-ceremonies';
+import {processionPosition} from './christmas-ceremonies';
 import {WardrobeCharacter} from './wardrobe-avatar';
 import type {NavigationSurface} from './gameplay/navigation';
 
@@ -22,7 +22,7 @@ function room(bounds:readonly [number,number,number,number],obstacles:readonly O
 export const roomNavigation={
  church:room([-9.2,9.2,-7.8,10.9],[
   ...[-4.2,4.2].flatMap(x=>[-2.2,-.2,1.8,3.8,5.8].map(z=>[x,z,2.15,.54] as const)),
-  [-7.4,-1.6,1.15,.55],[7.4,-1.6,1.15,.55],[-9,4.2,1.15,1.5],[8.6,-7.2,1.9,.9],
+  [-7.4,-1.6,1.15,.55],[7.4,-1.6,1.15,.55],[-7,-5,1.13,.46],[-9,4.2,1.15,1.5],[8.6,-7.2,1.9,.9],
  ]),
  workshop:room([-13.2,13.2,-9.8,10.15],[
   [-9.8,-5.8,2.1,1.1],[0,-2,5.8,1.05],[7.8,-5.8,2.2,1.1],[-9.5,3.2,2.9,1.9],
@@ -83,19 +83,29 @@ export function PassengerCabin({epoch,car,onSeat,onSpeak}:{
  </group>;
 }
 
-export function FestivalGuests({progress,variant,lantern}:{progress:number;variant:'plaza'|'procession'|'choir'|'congregation';lantern?:boolean}){
- const segment=Math.max(0,Math.min(processionRoute.length-1,progress*(processionRoute.length-1)));
+export function FestivalGuests({variant,walkStarted=0,walkDuration=25,walking=false,lantern}:{variant:'plaza'|'procession'|'choir'|'congregation';walkStarted?:number;walkDuration?:number;walking?:boolean;lantern?:boolean}){
+ const figures=useRef<(T.Group|null)[]>([]);
+ const walkSpeed=useRef(2.7);
+ const day=variant==='procession';
+ useFrame(()=>{
+  if(!day)return;
+  const progress=(performance.now()-walkStarted)/1000/walkDuration;
+  figures.current.forEach((figure,index)=>{
+   if(!figure)return;
+   const point=processionPosition(walking?progress-index*.028:walkStarted?1:0);
+   const x=point.x+(index-1)*.9;
+   figure.position.set(x,villageGround(x,point.z),point.z);
+   figure.rotation.y=point.yaw+Math.PI;
+  });
+ });
  return <>{singers.map((guest,i)=>{
-  const pathIndex=Math.max(0,segment-i*.17),index=Math.floor(pathIndex),fraction=pathIndex-index;
-  const [x,z]=processionRoute[index], [nx,nz]=processionRoute[Math.min(index+1,processionRoute.length-1)];
-  const moving=variant==='procession';
   const inside=variant==='choir'||variant==='congregation';
-  const px=inside?-4.9+i*1.55:moving?T.MathUtils.lerp(x,nx,fraction)+(i-1)*.9:Math.cos(i*2.1)*7;
-  const pz=inside?(variant==='choir'?-7.7:-.2):moving?T.MathUtils.lerp(z,nz,fraction):Math.sin(i*2.1)*7.6;
-  const y=inside?(variant==='congregation'?.58:.2):villageGround(px,pz);
-  return <group key={guest.id} position={[px,y,pz]} scale={.88} rotation={[0,inside?Math.PI:moving?Math.atan2(x-nx,z-nz):Math.atan2(px,pz),0]}>
-   <WardrobeCharacter avatar={lantern?{...guest.defaults,handheld:'lantern'}:guest.defaults} seated={variant==='congregation'}
-    emote={variant==='plaza'?'cheer':variant==='choir'?'sip':'none'}/>
+  const x=inside?-4.9+i*1.55:Math.cos(i*2.1)*7;
+  const z=inside?(variant==='choir'?-7.7:-.2):Math.sin(i*2.1)*7.6;
+  const y=inside?(variant==='congregation'?.58:.2):villageGround(x,z);
+  return <group key={guest.id} ref={node=>{figures.current[i]=node;}} position={[x,y,z]} scale={.88} rotation={[0,inside?0:Math.atan2(x,z),0]}>
+   <WardrobeCharacter avatar={lantern?{...guest.defaults,handheld:'lantern'}:guest.defaults}
+    walkSpeed={walking?walkSpeed:undefined} seated={variant==='congregation'} emote={variant==='plaza'?'cheer':variant==='choir'?'sing':'none'}/>
   </group>;
  })}</>;
 }

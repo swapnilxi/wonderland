@@ -7,6 +7,12 @@ import type { Avatar } from './avatar';
 import { WardrobeCharacter } from './wardrobe-avatar';
 import type { ArcadeHudState } from './christmas-arcade';
 import { VehicleModel } from './vehicle-models';
+import { createSleighRun, crystalX, sleighCourseMarkers, sleighCourses, sleighLanes, stepSleigh, type SleighMode } from './christmas-sleigh-course';
+import { createYardRun, stepYard, yardTrack } from './christmas-rail-yard';
+import { HeroLocomotiveV5 } from './christmas-v5-world-assets';
+import { Lantern, Timber } from './christmas-landscape';
+import { simulationSteps } from './gameplay/navigation';
+import { christmasRailway, railTunnel, trainSeconds } from './christmas-railway';
 
 export type ArcadeActionInput = {
  fire: boolean;
@@ -716,245 +722,191 @@ export function ToyboxArenaGame({ avatar, controlsPaused, inputRef, runKey, onHu
  </group>;
 }
 
-/**
- * 4) SLEIGH TUNNEL DODGE — Full vertical height & horizontal width flying sleigh vs rushing tunnel trains!
- */
-type TunnelTrainSlot = {
- active: boolean;
- x: number; // lane X (-4.4, 0, 4.4)
- y: number; // 0 = lower track, 5.4 = elevated sky viaduct track
- z: number; // approaches from -66 -> +16
- len: number;
- speed: number;
- passed: boolean;
- color: string;
+type SleighGameProps=CommonGameProps&{
+ mode:SleighMode;
+ epoch:number;
+ paused:boolean;
+ onRecord:(seconds:number,score:number)=>void;
 };
 
-type TunnelRing = { active: boolean; x: number; y: number; z: number; speed: number };
+export function SleighTunnelGame({avatar,controlsPaused,inputRef,onHud,onWin,onSound,mode,epoch,paused,onRecord}:SleighGameProps){
+ useGameKeys(controlsPaused||paused);
+ const {camera}=useThree();
+ const run=useRef(createSleighRun());
+ const sleigh=useRef<T.Group>(null);
+ const courseRef=useRef<T.Group>(null);
+ const express=useRef<T.Group>(null);
+ const markerRefs=useRef<(T.Group|null)[]>([]);
+ const markers=useMemo(()=>sleighCourseMarkers(mode),[mode]);
+ const course=sleighCourses[mode];
+ const visualMarkers=useMemo(()=>[...markers,{distance:course.length,lane:1,kind:'checkpoint' as const}],[markers,course.length]);
+ const cameraTarget=useMemo(()=>new T.Vector3(),[]);
+ const railPoint=useMemo(()=>new T.Vector3(),[]);
+ const lastHud=useRef(-1);
 
-const TUNNEL_LANES = [-4.4, 0, 4.4];
-
-export function SleighTunnelGame({ avatar, controlsPaused, inputRef, runKey, onHud, onWin, onSound }: CommonGameProps) {
- useGameKeys(controlsPaused);
- const { camera } = useThree();
- const sleighRef = useRef<T.Group>(null);
- const scrollRef = useRef<T.Group>(null);
- const trainRefs = useRef<(T.Group | null)[]>([]);
- const ringRefs = useRef<(T.Mesh | null)[]>([]);
-
- const makeInitialTrains = (): TunnelTrainSlot[] => {
-  const arr: TunnelTrainSlot[] = Array.from({ length: 8 }, (_, i) => ({
-   active: i < 2,
-   x: i === 0 ? -4.4 : 4.4,
-   y: i === 1 ? 5.6 : 0,
-   z: i === 0 ? -24 : -42,
-   len: 14,
-   speed: 22,
-   passed: false,
-   color: i % 2 === 0 ? '#991b22' : '#1e4b5b',
-  }));
-  return arr;
- };
-
- const sRef = useRef({
-  x: 0, y: 3.4, pitch: 0, roll: 0,
-  hp: 3, maxHp: 3, invuln: 0,
-  score: 0, combo: 0, dodged: 0, goal: 15,
-  spawnTimer: 1.5, waveIdx: 0,
-  trains: makeInitialTrains(),
-  rings: Array.from({ length: 4 }, (_, i) => ({ active: i === 0, x: 0, y: i === 0 ? 6.8 : 3.2, z: -26 - i * 18, speed: 22 })) as TunnelRing[],
-  phase: 'playing' as 'playing' | 'won' | 'lost',
-  lastHud: 0, wonFired: false,
- });
-
- useEffect(() => {
-  sRef.current = {
-   x: 0, y: 3.4, pitch: 0, roll: 0,
-   hp: 3, maxHp: 3, invuln: 0,
-   score: 0, combo: 0, dodged: 0, goal: 15,
-   spawnTimer: 1.5, waveIdx: 0,
-   trains: makeInitialTrains(),
-   rings: Array.from({ length: 4 }, (_, i) => ({ active: i === 0, x: 0, y: i === 0 ? 6.8 : 3.2, z: -26 - i * 18, speed: 22 })),
-   phase: 'playing', lastHud: 0, wonFired: false,
-  };
- }, [runKey]);
-
- useFrame(({ clock }, rawDt) => {
-  const dt = Math.min(rawDt, 0.05);
-  const t = clock.elapsedTime;
-  const s = sRef.current;
-
-  if (scrollRef.current) scrollRef.current.position.z = (t * 28) % 10;
-
-  if (s.phase === 'playing') {
-   s.invuln = Math.max(0, s.invuln - dt);
-
-   // Full smooth 2D flight: Left/Right width (-6.0 .. +6.0) & Up/Down height (1.1 .. 9.6)
-   const goLeft = gameKeys.has('a') || gameKeys.has('arrowleft') || inputRef.current.left;
-   const goRight = gameKeys.has('d') || gameKeys.has('arrowright') || inputRef.current.right;
-   const goUp = gameKeys.has('w') || gameKeys.has('arrowup') || gameKeys.has(' ') || gameKeys.has('r') || !!inputRef.current.up || inputRef.current.jump;
-   const goDown = gameKeys.has('s') || gameKeys.has('arrowdown') || gameKeys.has('shift') || gameKeys.has('q') || !!inputRef.current.down;
-
-   const moveX = (goRight ? 1 : 0) - (goLeft ? 1 : 0);
-   const moveY = (goUp ? 1 : 0) - (goDown ? 1 : 0);
-   s.x = T.MathUtils.clamp(s.x + moveX * 13.5 * dt, -5.8, 5.8);
-   const archMaxY = 2.0 + Math.sqrt(Math.max(1, 7.1 * 7.1 - s.x * s.x));
-   s.y = T.MathUtils.clamp(s.y + moveY * 10.5 * dt, 1.15, Math.min(8.6, archMaxY));
-   s.roll = T.MathUtils.damp(s.roll, -moveX * 0.34, 10, dt);
-   s.pitch = T.MathUtils.damp(s.pitch, moveY * 0.28, 10, dt);
-
-   // Spawn structured train waves guaranteeing a clear vertical OR horizontal escape gap!
-   s.spawnTimer -= dt;
-   if (s.spawnTimer <= 0) {
-    const pattern = s.waveIdx % 4;
-    s.waveIdx++;
-    const speed = 22 + Math.min(10, s.dodged * 0.55);
-    const spawnTrain = (laneX: number, y: number, color: string) => {
-     const slot = s.trains.find(tr => !tr.active);
-     if (!slot) return;
-     slot.active = true; slot.x = laneX; slot.y = y; slot.z = -68; slot.len = 14; slot.speed = speed; slot.passed = false; slot.color = color;
-    };
-    const spawnRing = (rx: number, ry: number) => {
-     const r = s.rings.find(rg => !rg.active);
-     if (!r) return;
-     r.active = true; r.x = rx; r.y = ry; r.z = -68; r.speed = speed;
-    };
-    if (pattern === 0) {
-     // Triple ground express -> fly OVER vertically (climb high)!
-     spawnTrain(TUNNEL_LANES[0], 0, '#991b22');
-     spawnTrain(TUNNEL_LANES[1], 0, '#1e4b5b');
-     spawnTrain(TUNNEL_LANES[2], 0, '#991b22');
-     spawnRing(0, 7.2);
-    } else if (pattern === 1) {
-     // Elevated sky viaduct train blocking center & left -> dive LOW or fly RIGHT!
-     spawnTrain(TUNNEL_LANES[0], 5.6, '#1e3a8a');
-     spawnTrain(TUNNEL_LANES[1], 5.6, '#7f1d1d');
-     spawnRing(4.2, 3.0);
-    } else if (pattern === 2) {
-     // Split twin express blocking left ground + right sky -> weave diagonal gap!
-     spawnTrain(TUNNEL_LANES[0], 0, '#991b22');
-     spawnTrain(TUNNEL_LANES[2], 5.6, '#1e4b5b');
-     spawnRing(0, 4.4);
-    } else {
-     // Center high + side low -> weave cleanly through right ground or upper center!
-     spawnTrain(TUNNEL_LANES[1], 5.6, '#7e22ce');
-     spawnTrain(TUNNEL_LANES[0], 0, '#1e4b5b');
-     spawnRing(4.4, 2.8);
-    }
-    s.spawnTimer = Math.max(1.8, 2.55 - s.dodged * 0.04);
+ useFrame(({clock},rawDt)=>{
+  const state=run.current;
+  const t=clock.elapsedTime;
+  if(!controlsPaused&&!paused&&!state.finished){
+   const touch=inputRef.current;
+   const steering=Number(gameKeys.has('d')||gameKeys.has('arrowright')||touch.right)-Number(gameKeys.has('a')||gameKeys.has('arrowleft')||touch.left);
+   const input={steering,accelerate:gameKeys.has('w')||gameKeys.has('arrowup')||!!touch.up,
+    brake:gameKeys.has('s')||gameKeys.has('arrowdown')||!!touch.down,boost:gameKeys.has(' ')||touch.jump};
+   const {count,step}=simulationSteps(rawDt);
+   const oldScore=state.score;
+   for(let i=0;i<count;i++){
+    if(stepSleigh(state,mode,markers,input,step)==='hurt')onSound('hurt');
    }
-
-   // Advance trains & check 3D sleigh collision (fair generous hitbox!)
-   s.trains.forEach((tr, i) => {
-    const g = trainRefs.current[i];
-    if (!tr.active) { if (g) g.visible = false; return; }
-    tr.z += tr.speed * dt;
-    if (g) { g.visible = true; g.position.set(tr.x, tr.y, tr.z); }
-    const hitZ = Math.abs(tr.z - 6) < tr.len * 0.5 + 1.1;
-    const hitX = Math.abs(s.x - tr.x) < 2.15;
-    const hitY = s.y + 0.65 > tr.y && s.y - 0.5 < tr.y + 3.85;
-    if (hitZ && hitX && hitY && s.invuln <= 0) {
-     s.hp--; s.invuln = 1.45; s.combo = 0; onSound('hurt');
-     if (s.hp <= 0) s.phase = 'lost';
-    }
-    if (!tr.passed && tr.z > 12) {
-     tr.passed = true; s.dodged++; s.combo++; s.score += 75;
-     if (s.dodged >= s.goal) {
-      s.phase = 'won';
-      if (!s.wonFired) { s.wonFired = true; onSound('win'); onWin(240, 'Sky Sleigh Ace', s.score); }
-     }
-    }
-    if (tr.z > 22) tr.active = false;
-   });
-
-   // Advance golden bonus rings
-   s.rings.forEach((rg, i) => {
-    const m = ringRefs.current[i];
-    if (!rg.active) { if (m) m.visible = false; return; }
-    rg.z += rg.speed * dt;
-    if (m) { m.visible = true; m.position.set(rg.x, rg.y, rg.z); m.rotation.z = t * 2.2 + i; }
-    if (Math.abs(rg.z - 6) < 1.8 && Math.hypot(s.x - rg.x, s.y - rg.y) < 2.1) {
-     rg.active = false; s.score += 150; s.combo++; onSound('pickup');
-    }
-    if (rg.z > 8.5) rg.active = false;
-   });
+   if(state.score!==oldScore)onSound('pickup');
+   if(state.finished){
+    onRecord(state.elapsed,state.score);
+    if(course.coins)onWin(course.coins,'Sky Sleigh Ace',state.score);
+    onSound('win');
+   }
   }
-
-  if (sleighRef.current) {
-   sleighRef.current.position.set(s.x, s.y + Math.sin(t * 3.5) * 0.14, 6);
-   sleighRef.current.rotation.set(s.pitch, 0, s.roll);
-   sleighRef.current.visible = s.invuln <= 0 || Math.floor(t * 14) % 2 === 0;
+  if(courseRef.current)courseRef.current.position.z=state.distance+6;
+  for(const [i,marker] of visualMarkers.entries()){
+   const object=markerRefs.current[i];
+   if(!object)continue;
+   const ahead=marker.distance-state.distance;
+   object.visible=ahead>-9&&ahead<70&&!state.collected.has(i);
+   if(marker.kind==='crystal'){
+    object.position.x=crystalX(marker,state.elapsed);
+    object.rotation.y=state.elapsed*1.6;
+   }else if(marker.kind==='star')object.rotation.y=state.elapsed*2;
   }
-  const camTarget = new T.Vector3(s.x * 0.55, s.y * 0.6 + 2.6, 15.8);
-  camera.position.lerp(camTarget, 1 - Math.exp(-dt * 8));
-  camera.lookAt(s.x * 0.35, s.y * 0.55 + 1.5, -18);
+  if(express.current){
+   christmasRailway.point(christmasRailway.sample(trainSeconds(epoch)).distance,railPoint);
+   express.current.visible=railTunnel(railPoint.x,railPoint.z);
+   express.current.position.z=T.MathUtils.mapLinear(railPoint.z,-13.2,9.1,-33,13);
+  }
+  if(sleigh.current){
+   sleigh.current.position.x=state.x;
+   sleigh.current.position.y=1+Math.sin(state.elapsed*4)*.1;
+   sleigh.current.rotation.z=-state.steering*.22;
+   sleigh.current.scale.setScalar(state.recovery>0?.84:1);
+  }
+  cameraTarget.set(state.x*.52,4,15.5);
+  camera.position.lerp(cameraTarget,1-Math.exp(-Math.min(rawDt,.18)*10));
+  camera.lookAt(state.x*.22,1.5,-14);
 
-  if (t - s.lastHud > 0.1) {
-   s.lastHud = t;
-   const side = s.x < -1.8 ? 'Left' : s.x > 1.8 ? 'Right' : 'Center';
-   onHud({
-    mode: 'tunnel', phase: s.phase, title: 'Sleigh Tunnel Dodge',
-    objective: 'Fly UP/DOWN/LEFT/RIGHT to dodge rushing trains & hit gold rings!',
-    hp: s.hp, maxHp: s.maxHp, score: s.score, combo: s.combo,
-    progress: s.dodged, goal: s.goal, progressLabel: `${s.dodged}/${s.goal} Trains Dodged`,
-    stageLabel: `Alt ${Math.round(s.y * 4)}m · ${side}`, rewardCoins: 240, badge: 'Sky Sleigh Ace',
-   });
+  if(t-lastHud.current>.16){
+   lastHud.current=t;
+   const lane=state.x<-2.2?'Left':state.x>2.2?'Right':'Center';
+   onHud({mode:'tunnel',phase:state.finished?'won':'playing',title:course.label,
+    objective:mode==='practice'?'Try steering, braking and boosting before the finish.':'Follow the lanterns, collect presents and steer around glowing crystals.',
+    hp:0,maxHp:0,score:state.score,combo:0,progress:state.distance,goal:course.length,
+    progressLabel:state.finished?'Course complete':`${Math.floor(state.distance)}/${course.length} m · ${state.elapsed.toFixed(1)}s`,
+    stageLabel:paused?'Paused':state.recovery>0?'Snow puff · checkpoint restored':`${lane} lane · ${Math.round(state.boost*100)}% boost`,
+    rewardCoins:course.coins,badge:course.coins?'Sky Sleigh Ace':''});
   }
  });
 
- return <group>
-  <color attach="background" args={['#0c1830']} />
-  <fog attach="fog" args={['#0c1830', 18, 74]} />
-  <ambientLight intensity={0.95} color="#dbeafe" />
-  <directionalLight position={[4, 14, 12]} intensity={1.8} color="#fff1d6" />
-  {/* Tunnel floor + 3 lower glowing rails */}
-  <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, -24]}><planeGeometry args={[24, 96]} /><meshStandardMaterial color="#1e293b" roughness={0.82} /></mesh>
-  {TUNNEL_LANES.map(lx => <group key={'rail' + lx}>
-   {[-0.85, 0.85].map(rx => <mesh key={rx} position={[lx + rx, 0.06, -24]}><boxGeometry args={[0.14, 0.12, 96]} /><meshStandardMaterial color="#94a3b8" metalness={0.85} /></mesh>)}
-   {/* Subtle upper sky-track guide rail */}
-   <mesh position={[lx, 5.55, -24]}><boxGeometry args={[2.2, 0.12, 96]} /><meshStandardMaterial color="#38bdf8" transparent opacity={0.22} /></mesh>
-  </group>)}
-  {/* Scrolling grand stone & fairy-light railway tunnel arches */}
-  <group ref={scrollRef}>
-   {Array.from({ length: 10 }, (_, i) => {
-    const az = 12 - i * 10;
-    return <group key={i} position={[0, 0, az]}>
-     <mesh position={[0, 2.0, 0]}><torusGeometry args={[10.8, 0.56, 12, 32, Math.PI]} /><meshStandardMaterial color="#475569" roughness={0.8} /></mesh>
-     <mesh position={[0, 2.0, 0]}><torusGeometry args={[10.1, 0.12, 8, 32, Math.PI]} /><meshBasicMaterial color={i % 2 ? '#fde047' : '#38bdf8'} /></mesh>
-     {[-10.4, 10.4].map(wx => <group key={wx} position={[wx, 1.0, 0]}>
-      <mesh><boxGeometry args={[0.9, 2.4, 1.0]} /><meshStandardMaterial color="#334155" /></mesh>
-      {/* Glowing cavern ice crystals & recovery lights */}
-      <mesh position={[wx > 0 ? -0.95 : 0.95, 0.5, 0]} rotation={[0.1, 0, wx > 0 ? 0.35 : -0.35]} scale={[0.45, 1.65, 0.45]}>
-       <octahedronGeometry args={[0.65, 0]} /><meshStandardMaterial color={i % 2 ? '#c084fc' : '#38bdf8'} emissive={i % 2 ? '#c084fc' : '#38bdf8'} emissiveIntensity={0.95} />
-      </mesh>
-      {i % 3 === 0 && <mesh position={[wx > 0 ? -1.1 : 1.1, 1.9, 0]}><sphereGeometry args={[0.24, 8, 6]} /><meshBasicMaterial color="#4ade80" /></mesh>}
-     </group>)}
-    </group>;
-   })}
-  </group>
-  {/* Passing Polar Express Trains */}
-  {sRef.current.trains.map((tr, i) => <group key={i} ref={n => { trainRefs.current[i] = n; }} visible={false}>
-   <mesh position={[0, 0.25, 0]}><boxGeometry args={[2.6, 0.5, 13.4]} /><meshStandardMaterial color="#0f172a" roughness={0.9} /></mesh>
-   <mesh position={[0, 1.9, 0]}><boxGeometry args={[3.1, 3.3, 14]} /><meshStandardMaterial color={tr.color} roughness={0.42} /></mesh>
-   <mesh position={[0, 3.82, 0]}><boxGeometry args={[3.28, 0.28, 14.1]} /><meshStandardMaterial color="#e2e8f0" roughness={0.85} /></mesh>
-   <mesh position={[0, 2.0, 0]}><boxGeometry args={[3.16, 0.26, 14.05]} /><meshStandardMaterial color="#fde68a" metalness={0.8} /></mesh>
-   {/* Bright glowing front headlamps warning the player */}
-   {[-0.95, 0.95].map(hx => <mesh key={hx} position={[hx, 2.1, 7.06]}><sphereGeometry args={[0.38, 10, 8]} /><meshBasicMaterial color="#fef08a" /></mesh>)}
-   {/* Passenger warm lit windows */}
-   {[-4.5, -2.0, 0.5, 3.0, 5.2].map(wz => [-1.57, 1.57].map(wx => <mesh key={wz + ':' + wx} position={[wx, 2.65, wz]}>
-    <boxGeometry args={[0.04, 0.95, 1.4]} /><meshBasicMaterial color="#fde68a" />
-   </mesh>))}
-  </group>)}
-  {/* Golden Bonus Rings in safe escape gaps */}
-  {sRef.current.rings.map((_, i) => <mesh key={i} ref={n => { ringRefs.current[i] = n; }} visible={false}>
-   <torusGeometry args={[1.55, 0.16, 10, 28]} /><meshStandardMaterial color="#fde047" emissive="#f59e0b" emissiveIntensity={1.5} metalness={0.8} />
+ return <>
+  <color attach="background" args={['#0c1830']}/>
+  <fog attach="fog" args={['#0c1830',17,68]}/>
+  <ambientLight intensity={1.1} color="#dbeafe"/>
+  <directionalLight position={[4,14,12]} intensity={1.8} color="#fff1d6"/>
+  <mesh rotation={[-Math.PI/2,0,0]} position={[0,0,-23]}><planeGeometry args={[24,116]}/><meshStandardMaterial color="#233851" roughness={.82}/></mesh>
+  {sleighLanes.map(x=><mesh key={x} position={[x,.03,-23]}>
+   <boxGeometry args={[3.15,.03,110]}/><meshStandardMaterial color="#294f68"/>
   </mesh>)}
-  {/* Player's Flying Sleigh + Avatar */}
-  <group ref={sleighRef} position={[0, 3.4, 6]}>
-   <VehicleModel type="sleigh" speed={16} headlights />
-   <group position={[0, 0.72, 0.15]} rotation={[0, Math.PI, 0]} scale={0.92}>
-    <WardrobeCharacter avatar={avatar} driving />
-   </group>
+  <mesh position={[7.6,1.25,-23]}><boxGeometry args={[.78,2.5,110]}/><meshStandardMaterial color="#27374d"/></mesh>
+  <mesh position={[7.2,2.53,-23]}><boxGeometry args={[.2,.09,110]}/><meshBasicMaterial color="#67b3ca"/></mesh>
+  <group ref={express} position={[10,1,0]} visible={false}>
+   {['#8b223d','#1e4b5b','#8b223d'].map((color,i)=><group key={i} position={[0,.78,-i*5]}>
+    <mesh><boxGeometry args={[2.25,2.7,4.65]}/><meshStandardMaterial color={color}/></mesh>
+    <mesh position={[-1.14,.45,0]}><boxGeometry args={[.04,.55,3.6]}/><meshBasicMaterial color="#ffd999"/></mesh>
+   </group>)}
   </group>
- </group>;
+  <group ref={courseRef}>
+   {Array.from({length:Math.ceil(course.length/16)+3},(_,i)=><group key={i} position={[0,0,16-i*16]}>
+    <mesh position={[0,1.2,0]}><torusGeometry args={[10.6,.34,8,24,Math.PI]}/><meshStandardMaterial color="#465874"/></mesh>
+    {[-6.5,6.5].map(x=><mesh key={x} position={[x,1,0]}><octahedronGeometry args={[.45]}/><meshBasicMaterial color={i%2?'#9d80ff':'#55ddee'}/></mesh>)}
+   </group>)}
+   {visualMarkers.map((marker,i)=><group key={i} ref={node=>{markerRefs.current[i]=node;}}
+    position={[sleighLanes[marker.lane],0,-marker.distance]}>
+    {marker.kind==='checkpoint'?<>
+     <mesh position={[0,.08,0]}><boxGeometry args={[12,.09,1.3]}/><meshBasicMaterial color="#5aefbd"/></mesh>
+     {[-6.2,6.2].map(x=><mesh key={x} position={[x,2,0]}><cylinderGeometry args={[.17,.28,4,8]}/><meshBasicMaterial color="#5aefbd"/></mesh>)}
+    </>:marker.kind==='crystal'?<>
+     <mesh position={[0,.09,0]} rotation={[-Math.PI/2,0,0]}><ringGeometry args={[.9,1.2,20]}/><meshBasicMaterial color="#ffa477"/></mesh>
+     <mesh position={[0,1.2,0]} scale={[.8,1.6,.8]}><octahedronGeometry args={[.85]}/><meshStandardMaterial color="#c084fc" emissive="#ae54f8" emissiveIntensity={.9}/></mesh>
+    </>:marker.kind==='star'?<mesh position={[0,1.45,0]}><torusGeometry args={[.72,.14,8,20]}/><meshBasicMaterial color="#ffd166"/></mesh>:
+     <group position={[0,1.13,0]}>
+      <mesh><boxGeometry args={[.83,.83,.83]}/><meshStandardMaterial color="#e84a66" emissive="#6e142d" emissiveIntensity={.28}/></mesh>
+      <mesh><boxGeometry args={[.2,.87,.87]}/><meshBasicMaterial color="#ffdc90"/></mesh>
+     </group>}
+   </group>)}
+  </group>
+  <group ref={sleigh} position={[0,1,6]}>
+   <VehicleModel type="sleigh" speed={16} headlights/>
+   <group position={[0,.72,.15]} rotation={[0,Math.PI,0]} scale={.92}><WardrobeCharacter avatar={avatar} driving/></group>
+  </group>
+ </>;
+}
+
+type YardGameProps=Pick<CommonGameProps,'controlsPaused'|'inputRef'|'onHud'|'onSound'>;
+
+export function WorkshopYardGame({controlsPaused,inputRef,onHud,onSound}:YardGameProps){
+ useGameKeys(controlsPaused);
+ const {camera}=useThree();
+ const run=useRef(createYardRun());
+ const distance=useRef(0);
+ const engine=useRef<T.Group>(null);
+ const lastHud=useRef(-1);
+ const cameraTarget=useMemo(()=>new T.Vector3(),[]);
+
+ useFrame(({clock},dt)=>{
+  const state=run.current;
+  if(!controlsPaused&&!state.finished){
+   const input=inputRef.current;
+   const throttle=gameKeys.has('w')||gameKeys.has('arrowup')||!!input.up;
+   const brake=gameKeys.has('s')||gameKeys.has('arrowdown')||!!input.down;
+   const steps=simulationSteps(dt);
+   for(let i=0;i<steps.count;i++){
+    const outcome=stepYard(state,throttle,brake,steps.step);
+    if(outcome==='parked')onSound('win');
+    if(outcome==='recovered')onSound('hurt');
+   }
+  }
+  distance.current=state.distance;
+  if(engine.current)engine.current.position.z=-state.distance;
+  cameraTarget.set(6.6,5.1,8-state.distance);
+  camera.position.lerp(cameraTarget,1-Math.exp(-Math.min(dt,.18)*8));
+  camera.lookAt(0,1.1,-5-state.distance);
+
+  const now=clock.elapsedTime;
+  if(now-lastHud.current>.15){
+   lastHud.current=now;
+   const instruction=state.recovered?'A snow buffer caught the engine. Try braking sooner.':'Hold W to accelerate and S to brake, or use the pedals.';
+   onHud({mode:'yard',phase:state.finished?'won':'playing',title:'Workshop yard practice',
+    objective:instruction,hp:0,maxHp:0,score:0,combo:0,progress:Math.min(state.distance,yardTrack.stopStart),goal:yardTrack.stopStart,
+    progressLabel:state.distance<yardTrack.stopStart?`${Math.ceil(yardTrack.stopStart-state.distance)} m to the gold band`:state.distance>yardTrack.stopEnd?'Past the loading bay':'Gold stopping band',
+    stageLabel:`${Math.round(state.speed*3.6)} km/h`,rewardCoins:0,badge:''});
+  }
+ });
+ return <>
+  <color attach="background" args={['#243854']}/>
+  <fog attach="fog" args={['#243854',32,84]}/>
+  <hemisphereLight args={['#dce9ff','#566079',1.6]}/>
+  <directionalLight position={[7,14,12]} intensity={2.2} color="#fff0cc"/>
+  <mesh rotation={[-Math.PI/2,0,0]} position={[0,0,-29]}><planeGeometry args={[58,120]}/><meshStandardMaterial color="#b0c7de"/></mesh>
+  <Timber position={[0,.02,-33]} size={[2.4,.1,78]} color="#4a4e5a"/>
+  {[-.6,.6].map(x=><Timber key={x} position={[x,.1,-33]} size={[.09,.09,78]} color="#dce2ed"/>)}
+  {Array.from({length:33},(_,i)=><Timber key={i} position={[0,.06,4-i*2.25]} size={[1.95,.1,.17]} color="#68504a"/>)}
+  <Timber position={[0,.073,-57]} size={[2.2,.05,6]} color="#f2c45d"/>
+  {[-54,-60].map(z=><group key={z}>
+   <Lantern x={-1.9} z={z} color="#ffd166"/><Lantern x={1.9} z={z} color="#ffd166"/>
+  </group>)}
+  <Timber position={[3.2,.23,-57]} size={[3.3,.55,8]} color="#6c5147" snow/>
+  <Timber position={[3.9,2.75,-57]} size={[3.6,.26,8.3]} color="#8b2940" snow/>
+  {[-60,-54].map(z=><Timber key={z} position={[4,1.38,z]} size={[.27,2.6,.27]} color="#513337"/>)}
+  <Timber position={[0,.65,-70]} size={[2.45,1.25,.65]} color="#eef3fb" snow/>
+  {Array.from({length:16},(_,i)=><group key={i} position={[i%2?-7-i*.13:9+i*.21,0,6-i*5.5]}>
+   <mesh position={[0,1.8,0]}><coneGeometry args={[1.55,3.6,7]}/><meshStandardMaterial color="#24534e"/></mesh>
+   <mesh position={[0,2.64,0]}><coneGeometry args={[1.1,2.5,7]}/><meshStandardMaterial color="#e7f1f8"/></mesh>
+  </group>)}
+  <group ref={engine} position={[0,.11,0]}><HeroLocomotiveV5 distance={distance}/></group>
+ </>;
 }

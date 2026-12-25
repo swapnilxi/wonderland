@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('sleigh height/width flight controls and Sleigh Tunnel Dodge vs trains', async ({ page }) => {
+test('sleigh course steering and sightseeing sleigh height controls', async ({ page }) => {
   test.setTimeout(85000);
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message));
@@ -23,21 +23,20 @@ test('sleigh height/width flight controls and Sleigh Tunnel Dodge vs trains', as
   await expect(page.locator('.cv-arcade-card')).toHaveCount(5);
   await page.screenshot({ path: 'test-results/arcade-hub-5.png' });
 
-  // 2) Launch Sleigh Tunnel Dodge -> fly UP & RIGHT across tunnel!
-  await page.locator('.cv-arcade-card', { hasText: 'Sleigh Tunnel Dodge' }).getByRole('button', { name: /Play Now/ }).click();
-  await expect(page.locator('.cv-zone-badge')).toContainText('Sleigh Tunnel Dodge');
-  await expect(page.locator('.cv-flight-hint')).toContainText('Hold Space to move up');
+  // 2) Launch the separated arcade lanes and steer right.
+  await page.locator('.cv-arcade-card', { hasText: 'Magical sleigh course' }).getByRole('button', { name: /Play Now/ }).click();
+  await page.getByRole('button',{name:'Timed course',exact:true}).click();
+  await expect(page.locator('.cv-zone-badge')).toContainText('Timed course');
+  await expect(page.locator('.cv-flight-hint')).toContainText('Accelerate / Brake');
   await page.waitForTimeout(500);
-  const initialAlt = await page.locator('.cv-zone-badge small').textContent();
+  await expect(page.locator('.cv-zone-badge small')).toContainText('Center lane');
   await page.keyboard.down('w');
   await page.keyboard.down('d');
   await page.waitForTimeout(1000);
   await page.keyboard.up('w');
   await page.keyboard.up('d');
   await page.waitForTimeout(250);
-  const afterAlt = await page.locator('.cv-zone-badge small').textContent();
-  console.log('TUNNEL FLIGHT:', initialAlt, '->', afterAlt);
-  expect(afterAlt).not.toEqual(initialAlt);
+  await expect(page.locator('.cv-zone-badge small')).toContainText('Right lane');
   await page.screenshot({ path: 'test-results/arcade-tunnel.png' });
 
   // 3) Return to village -> Spawn Santa's Flying Sleigh -> Climb vertically & confirm altitude increases!

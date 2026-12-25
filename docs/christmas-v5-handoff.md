@@ -82,4 +82,15 @@ All canonical anchors live in `v5Anchors` inside [src/game/christmas-v5-registry
 ## 6. Verification & QA Results
 
 - **TypeScript Check**: `npx tsc --noEmit` — passed with 0 errors.
-- **Playwright V5 Visual QA**: See updated status after browser inspection pass.
+- **Production Build**: `npm run build` (`next build --webpack`) — passed cleanly.
+- **Playwright V5 Visual QA**: `tests/christmas-village-v5-qa.spec.ts` — passed (`1/1`, zero console/page errors) across spawn plaza, cathedral exterior & interior, Christmas gardens, Santa's Workshop exterior & 8-room interior, tunnel portal, underground crystal caverns, mountain chapel, daylight afternoon plaza, and mobile portrait (`390×844`).
+- **Final Refinement Pass Applied**:
+  - Separated `.cv-prompt-bar` (`bottom: 136px`) from `.cv-v6-actions` (`bottom: 68px`) and `.cv-v6-caption` (`bottom: 192px`) to eliminate bottom-prompt overlap in Cathedral, Workshop, and Crystal Caverns interiors.
+  - Fixed mobile top-bar overflow sliver with a clean 2-row header + full-width horizontal scroll nav and comfortable thumb gap between D-pad and Jump button.
+  - Brightened `UndergroundCavernV5` (glacier-blue fog, hemisphere bounce light, brighter floor/arches) and `WorkshopInteriorV5` (warmer overhead & wood/brick lighting).
+  - Pulled back interior cameras (`churchInside`, `workshopInside`, `undergroundInside`) and outdoor arrival viewpoints (`church`, `gardens`, `chapel`, `tunnel`) for fuller silhouettes.
+  - Raised foreground plaza string-light garland (`y: 6.2`) so cables frame the Grand Tree cleanly, offset `star-plaza` off-axis (`[4.6, 15.8]`) from the fountain centerpiece, and brightened the **Afternoon** daylight preset.
+
+### Additional Integrated Modules (Present in Current Checkout)
+- **Live V5/V6 Railway, Ceremonies & Progress**: `src/game/christmas-railway.ts`, `src/game/christmas-ceremonies.ts`, `src/game/christmas-v6-progress.ts`, `src/game/christmas-v6-scenes.tsx`, `src/app/components/christmas-v6-ui.tsx`.
+- **Interactive Shop Worlds & Upgraded Wardrobe**: `src/game/christmas-shop-worlds.tsx`, `src/app/components/christmas-shop-panel.tsx`, plus expanded character customization and original **Mizuka** preset in `src/game/avatar.ts` / `src/game/wardrobe-avatar.tsx`.

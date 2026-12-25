@@ -172,8 +172,8 @@ export const StreetDressing=memo(function StreetDressing({onInteract}:{onInterac
   </group>
   <Garland points={[[ -51,3.9,-9],[-46,3,-8],[-39,3.9,-9]]}/>
   <Garland points={[[ -51,3.9,1],[-46,3,2],[-39,3.9,1]]}/>
-  <Garland points={[[-9,5.1,19],[0,3.75,19],[9,5.1,19]]}/>
-  {[-9,9].map(x=><Timber key={x} position={[x,2.6,19]} size={[.18,5.2,.18]} color="#3e3a4c"/>)}
+  <Garland points={[[-14.5,9.8,19],[0,9.05,19],[14.5,9.8,19]]}/>
+  {[-14.5,14.5].map(x=><Timber key={x} position={[x,4.95,19]} size={[.18,9.9,.18]} color="#3e3a4c"/>)}
   <group position={[6.3,0,-8.6]} onClick={e=>{e.stopPropagation();onInteract('tree-switch');}}>
    <Timber position={[0,.55,0]} size={[.19,1.1,.24]}/>
    <Timber position={[0,1.17,0]} size={[.54,.42,.28]} color="#a07749"/>

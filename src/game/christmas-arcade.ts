@@ -1,4 +1,4 @@
-export type ArcadeMode = null | 'obby' | 'liminal' | 'train' | 'arena' | 'tunnel';
+export type ArcadeMode = null | 'obby' | 'liminal' | 'train' | 'arena' | 'tunnel' | 'yard';
 
 export type ArcadeGameMeta = {
  id: Exclude<ArcadeMode, null>;
@@ -15,11 +15,11 @@ export const arcadeCatalog: ArcadeGameMeta[] = [
  {
   id: 'tunnel',
   icon: '🛷',
-  title: 'Sleigh Tunnel Dodge',
-  genre: '3D Flight · Train Avoidance',
-  tagline: 'Fly Santa’s sleigh up, down, left & right through a glowing mountain tunnel without crashing into rushing trains!',
-  controls: 'WASD / Arrows / Space-Shift · fly through golden rings',
-  rewardLabel: 'Sky Sleigh Ace Badge + 240 🪙',
+  title: 'Magical sleigh course',
+  genre: 'Crystal courses · 4 modes',
+  tagline: 'Steer through crystal lanes, collect presents, and watch the North Star Express across the cavern.',
+  controls: 'A/D steer · W/S accelerate or brake · Space boost',
+  rewardLabel: 'Sky Sleigh Ace Badge · up to 240 🪙',
   accent: '#22d3ee',
  },
  {

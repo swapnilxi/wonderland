@@ -39,10 +39,10 @@ export const villageZones:VillageZone[]=[
  {id:'gingerbread',name:'Gingerbread Village',subtitle:'Candy gardens & peppermint windmill',icon:'🍪',x:-82,z:18,radius:18,teleport:[-68,24,1.15],color:'#f472b6'},
  {id:'festival',name:'Festival Island',subtitle:'Sky lanterns, live stage & fireworks',icon:'🎆',x:84,z:52,radius:18,teleport:[84,61,0],color:'#ff9f43'},
  {id:'resort',name:'Winter Resort',subtitle:'Alpine ski lodge, slalom & cocoa patio',icon:'🎿',x:-4,z:78,radius:22,teleport:[-4,96,0],color:'#4ade80'},
- {id:'church',name:'St. Nicholas Church',subtitle:'Cathedral steeple, bells & candlelit nave',icon:'⛪',x:44,z:-54,radius:26,teleport:[31,-26,-0.46],color:'#fff4dc'},
- {id:'tunnel',name:'Polar Express Tunnel',subtitle:'City railway portal & Sleigh Tunnel Dodge!',icon:'🚇',x:-20,z:-2,radius:22,teleport:[-20,22,0],color:'#38bdf8'},
- {id:'gardens',name:'Christmas Gardens',subtitle:'Topiary parterre & cathedral vista walk',icon:'🌿',x:26,z:-35,radius:14,teleport:[26,-23,-0.55],color:'#34d399'},
- {id:'chapel',name:'Mountain Chapel',subtitle:'Alpine sanctuary overlooking the valley',icon:'⛰️',x:98,z:-18,radius:18,teleport:[83,-18,-Math.PI/2],color:'#fef08a'},
+ {id:'church',name:'St. Nicholas Church',subtitle:'Cathedral steeple, bells & candlelit nave',icon:'⛪',x:44,z:-54,radius:26,teleport:[28,-20,-0.46],color:'#fff4dc'},
+ {id:'tunnel',name:'Polar Express Tunnel',subtitle:'Crystal cavern walks and magical sleigh courses',icon:'🚇',x:-20,z:-2,radius:22,teleport:[-13.65,15.1,0],color:'#38bdf8'},
+ {id:'gardens',name:'Christmas Gardens',subtitle:'Topiary parterre & cathedral vista walk',icon:'🌿',x:26,z:-35,radius:14,teleport:[16,-31,-Math.PI*0.38],color:'#34d399'},
+ {id:'chapel',name:'Mountain Chapel',subtitle:'Alpine sanctuary overlooking the valley',icon:'⛰️',x:98,z:-18,radius:18,teleport:[74,-18,-Math.PI/2],color:'#fef08a'},
  {id:'shrine',name:'North Star Shrine',subtitle:'Secret aurora sanctuary',icon:'✨',x:0,z:-86,radius:14,teleport:[0,-74,0],color:'#ffe680',secret:true},
 ];
 
@@ -96,7 +96,7 @@ export const hiddenPresents:GiftItem[]=[
 
 export type StarCollectible={id:string;label:string;x:number;z:number;y:number;hint:string};
 export const christmasStars:StarCollectible[]=[
- {id:'star-plaza',label:'Plaza Fountain Star',x:0,z:17.2,y:2.1,hint:'Hovering by the musical fountain in the Grand Plaza.'},
+ {id:'star-plaza',label:'Plaza Fountain Star',x:4.6,z:15.8,y:2.1,hint:'Hovering beside the musical fountain in the Grand Plaza.'},
  {id:'star-workshop',label:'Workshop Chimney Star',x:-9.5,z:-44,y:2.4,hint:"Glowing beside Santa's Workshop courtyard."},
  {id:'star-market',label:'Market Lantern Star',x:-45.5,z:-6,y:2.5,hint:'Floating down the center of the Christmas Market lane.'},
  {id:'star-lake',label:'Frozen Lake Star',x:48,z:-10,y:2.3,hint:'Glide right out to the middle of the Frozen Lake.'},
@@ -155,12 +155,15 @@ export const parkedVehicles:InitialParkedVehicle[]=[
 ];
 
 export const villageColliders:Collider[]=[
- // Grand Plaza tree trunk, fountain, clock tower
+ // Grand Plaza tree trunk, fountain, clock tower, wishing sky lantern
  {kind:'circle',x:0,z:0,r:2.6},
  {kind:'circle',x:0,z:12.5,r:3.2},
  {kind:'circle',x:11.5,z:-9,r:1.9},
+ {kind:'circle',x:-5.4,z:17.5,r:0.68},
  // Santa's Workshop main hall
  {kind:'box',x:0,z:-53,hw:10.5,hd:6.2},
+ // Bridge-side masonry at the two crystal cavern entrances
+ ...[-13.2,9.2].flatMap(z=>[-25.6,-14.4].map(x=>({kind:'box' as const,x,z,hw:1.8,hd:.85}))),
  // Secret Aurora Cabin
  {kind:'box',x:-48,z:64,hw:5.2,hd:4.2},
  // Market stalls

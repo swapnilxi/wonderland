@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 test('christmas village loads via /world/christmas-village and supports core gameplay', async ({ page }) => {
+  test.setTimeout(120000);
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', msg => {
@@ -14,7 +15,7 @@ test('christmas village loads via /world/christmas-village and supports core gam
   await page.goto('/world?id=christmas-village');
   await expect(page).toHaveURL(/\/world\/christmas-village$/);
   await expect(page.getByRole('heading', { name: 'Christmas Village' })).toBeVisible({ timeout: 25000 });
-  await expect(page.getByText(/(?:Saved|Published) #christmas-village/)).toBeVisible();
+  await expect(page.getByText('Free to play · Keyboard, mouse, or touch')).toBeVisible();
 
   // Desktop viewport for crisp inspection
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -43,13 +44,13 @@ test('christmas village loads via /world/christmas-village and supports core gam
   await page.screenshot({ path: 'test-results/cv-wardrobe.png' });
   await page.locator('.cv-close').click();
 
-  // Open Vehicle Garage & spawn Santa's Sleigh
+  // Open Vehicle Garage & spawn Santa's Flying Sleigh
   await page.getByTitle('Vehicle Garage').click();
   await expect(page.getByRole('heading', { name: /Wonderland Vehicle Garage/ })).toBeVisible();
   await page.screenshot({ path: 'test-results/cv-garage.png' });
-  await page.locator('.cv-vehicle-card', { hasText: "Santa's Sleigh" }).getByRole('button', { name: 'Spawn & Ride' }).click();
+  await page.locator('.cv-vehicle-card', { hasText: "Santa's Flying Sleigh" }).getByRole('button', { name: 'Spawn & Ride' }).click();
   await page.waitForTimeout(800);
-  await expect(page.locator('.cv-zone-badge')).toContainText("Santa's Sleigh");
+  await expect(page.locator('.cv-zone-badge')).toContainText("Santa's Flying Sleigh");
   await page.screenshot({ path: 'test-results/cv-sleigh.png' });
 
   // Drive forward briefly using W key

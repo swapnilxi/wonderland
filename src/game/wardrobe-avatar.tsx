@@ -1,9 +1,12 @@
 'use client';
 
-import { Canvas, useFrame } from '@react-three/fiber';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
-import { useRef, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import * as T from 'three';
+import { SinChinuModel } from './sinchinu-model';
+import { MizukaModel } from './mizuka-model';
 import {
  bootColorMap,
  gloveColorMap,
@@ -23,7 +26,18 @@ type WardrobeCharacterProps={
  scale?:number;
 };
 
-export function WardrobeCharacter({
+export function WardrobeCharacter(props:WardrobeCharacterProps){
+ const resolved=resolveAvatar(props.avatar);
+ if(resolved.preset==='sinchinu'){
+  return <SinChinuModel avatar={resolved} walkSpeed={props.walkSpeed} emote={props.emote} driving={props.driving} seated={props.seated} jumpOffset={props.jumpOffset} scale={props.scale}/>;
+ }
+ if(resolved.preset==='mizuka'){
+  return <MizukaModel avatar={resolved} walkSpeed={props.walkSpeed} emote={props.emote} driving={props.driving} seated={props.seated} jumpOffset={props.jumpOffset} scale={props.scale}/>;
+ }
+ return <StandardWardrobeCharacter {...props}/>;
+}
+
+function StandardWardrobeCharacter({
  avatar,
  walkSpeed,
  emote='none',
@@ -93,7 +107,7 @@ export function WardrobeCharacter({
   bodyRef.current.rotation.z=emote==='dance'?Math.sin(t*3.8)*.08:walkAmt>.04?s*.04*walkAmt:0;
 
   if(headRef.current){
-   headRef.current.rotation.x=emote==='sip'?-.23:emote==='cheer'||emote==='laugh'?-.12+Math.sin(t*6)*.06:.03*Math.sin(t*2.2);
+   headRef.current.rotation.x=emote==='sing'?-.09+Math.sin(t*3)*.055:emote==='sip'?-.23:emote==='cheer'||emote==='laugh'?-.12+Math.sin(t*6)*.06:.03*Math.sin(t*2.2);
    headRef.current.rotation.z=emote==='wave'?Math.sin(t*5)*.08:emote==='dance'?Math.sin(t*4.5)*.1:0;
   }
   if(wingL.current&&wingR.current){
@@ -190,11 +204,13 @@ export function WardrobeCharacter({
     {/* Subtle vertical front placket + tiny button */}
     <mesh position={[0,.77+shift,.212]}><boxGeometry args={[.058,.18,.03]}/><meshStandardMaterial color="#e887a2" roughness={.7}/></mesh>
     <mesh position={[0,.815+shift,.228]}><sphereGeometry args={[.024,8,6]}/><meshStandardMaterial color="#f6c7d2" roughness={.4}/></mesh>
-    {/* Ivory pointed double collar */}
-    {[-1,1].map(side=><mesh key={'col'+side} position={[side*.105,.885+shift,.125]} rotation={[.45,side*-.22,side*-.48]} scale={[1,.42,.82]}>
-     <coneGeometry args={[.12,.14,4]}/><meshStandardMaterial color="#fff8f0" roughness={.78}/>
+    {/* Ivory pointed double collar (crisp flat lapels facing forward!) */}
+    {[-1,1].map(side=><mesh key={'col'+side} position={[side*.105,.865+shift,.172]} rotation={[.22,side*-.12,side*-.52]} scale={[1.05,.24,.88]}>
+     <boxGeometry args={[.15,.16,.055]}/><meshStandardMaterial color="#fff8f0" roughness={.78}/>
     </mesh>)}
     <mesh position={[0,.89+shift,-.02]} rotation={[Math.PI/2,0,0]}><torusGeometry args={[.155,.028,8,18]}/><meshStandardMaterial color="#fff8f0" roughness={.8}/></mesh>
+    {/* Rounded sweater shoulder caps */}
+    {[-.235,.235].map(sx=><mesh key={'sh'+sx} position={[sx,.82+shift,0]}><sphereGeometry args={[.088,10,8]}/><meshStandardMaterial color={coatColor} roughness={.72}/></mesh>)}
     {/* Pleated A-line skirt (warm crimson default, blue if outfit color is sky-blue!) */}
     <mesh position={[0,.48+shift,0]}><cylinderGeometry args={[.22,.36,.27,20]}/><meshStandardMaterial color={skirtColor} roughness={.76}/></mesh>
     {Array.from({length:8},(_,pi)=>{
@@ -342,18 +358,18 @@ export function WardrobeCharacter({
     {/* Hair for humanoid presets */}
     {!isSnowman&&!isRoboCat&&!isRobotHero&&!isNinja&&!isAstronaut&&<>
      {isMizuka?<>
-      {/* Glossy sculpted dark hair dome + signature 3-tuft scalloped bangs */}
-      <mesh position={[0,.095,-.055]} scale={[1.05,.96,1.02]}><sphereGeometry args={[.325,18,14]}/><meshStandardMaterial color={a.hair} roughness={.68}/></mesh>
-      {[-.14,0,.14].map((bx,bi)=>(
-       <mesh key={'bg'+bi} position={[bx,.21-(bi===1?.02:0),.255-(Math.abs(bx)*.22)]} rotation={[.22,0,bi===0?.24:bi===2?-.24:0]} scale={[.95,1.18,.68]}>
-        <coneGeometry args={[.115,.26,10]}/><meshStandardMaterial color={a.hair} roughness={.66}/>
+      {/* Glossy sculpted dark hair dome + signature 3-tuft downward scalloped bangs */}
+      <mesh position={[0,.095,-.055]} scale={[1.04,.95,1.01]}><sphereGeometry args={[.325,18,14]}/><meshStandardMaterial color={a.hair} roughness={.68}/></mesh>
+      {[-.13,0,.13].map((bx,bi)=>(
+       <mesh key={'bg'+bi} position={[bx,.175-(bi===1?.015:0),.258-(Math.abs(bx)*.18)]} rotation={[Math.PI-.22,0,bi===0?-.18:bi===2?.18:0]} scale={[.95,1.08,.55]}>
+        <coneGeometry args={[.11,.24,10]}/><meshStandardMaterial color={a.hair} roughness={.66}/>
        </mesh>
       ))}
-      <mesh position={[-.24,.17,.14]} rotation={[.1,0,.38]} scale={[.85,1.05,.72]}>
-       <sphereGeometry args={[.14,10,8]}/><meshStandardMaterial color={a.hair} roughness={.68}/>
+      <mesh position={[-.21,.12,.04]} scale={[.72,.92,.72]}>
+       <sphereGeometry args={[.12,10,8]}/><meshStandardMaterial color={a.hair} roughness={.68}/>
       </mesh>
-      <mesh position={[.24,.17,.14]} rotation={[.1,0,-.38]} scale={[.85,1.05,.72]}>
-       <sphereGeometry args={[.14,10,8]}/><meshStandardMaterial color={a.hair} roughness={.68}/>
+      <mesh position={[.21,.12,.04]} scale={[.72,.92,.72]}>
+       <sphereGeometry args={[.12,10,8]}/><meshStandardMaterial color={a.hair} roughness={.68}/>
       </mesh>
      </>:isCheekyKid?<>
       {/* Cropped dark cartoon hair cap leaving forehead & thick brows visible */}
@@ -460,7 +476,7 @@ export function WardrobeCharacter({
    </group>
 
    {/* Left Arm */}
-   <group ref={leftArm} position={[-.29,.82+shift,0]}>
+   <group ref={leftArm} position={[isMizuka?-.245:-.29,.82+shift,0]}>
     {isSnowman?<mesh position={[-.12,-.12,0]} rotation={[0,0,.5]}><cylinderGeometry args={[.025,.032,.36,6]}/><meshStandardMaterial color="#6f4e37"/></mesh>:<>
      <mesh position={[-.03,-.13,0]}><capsuleGeometry args={[.075,.18,6,8]}/><meshStandardMaterial color={coatColor}/></mesh>
      <mesh position={[-.04,-.26,.02]}><sphereGeometry args={[.085,10,8]}/><meshStandardMaterial color={gloveColor}/></mesh>
@@ -468,7 +484,7 @@ export function WardrobeCharacter({
    </group>
 
    {/* Right Arm + Handheld Accessory */}
-   <group ref={rightArm} position={[.29,.82+shift,0]}>
+   <group ref={rightArm} position={[isMizuka?.245:.29,.82+shift,0]}>
     {isSnowman?<mesh position={[.12,-.12,0]} rotation={[0,0,-.5]}><cylinderGeometry args={[.025,.032,.36,6]}/><meshStandardMaterial color="#6f4e37"/></mesh>:<>
      <mesh position={[.03,-.13,0]}><capsuleGeometry args={[.075,.18,6,8]}/><meshStandardMaterial color={coatColor}/></mesh>
      <mesh position={[.04,-.26,.02]}><sphereGeometry args={[.085,10,8]}/><meshStandardMaterial color={gloveColor}/></mesh>
@@ -501,32 +517,283 @@ export function WardrobeCharacter({
 }
 
 export type PreviewBackdrop='cozy'|'aurora'|'frost'|'gold';
-const previewBgColors:Record<PreviewBackdrop,string>={cozy:'#3b121c',aurora:'#0f1e38',frost:'#1e3a5f',gold:'#3b2814'};
+export type PreviewCameraView='body'|'face'|'back';
+const previewBgColors:Record<PreviewBackdrop,string>={cozy:'#4f1c28',aurora:'#102344',frost:'#244c77',gold:'#e6cfa0'};
 
-/** Live rotating 3D preview widget for the global Character Wardrobe panel. */
-export function CharacterPreview3D({avatar,emote='none',backdrop='cozy'}:{avatar:Avatar;emote?:CharacterEmote;backdrop?:PreviewBackdrop}){
- return <div className="cv-preview-canvas" aria-label="Live 3D character preview">
-  <Canvas camera={{position:[0,1.28,3.88],fov:38}} dpr={[1,1.75]}>
-   <color attach="background" args={[previewBgColors[backdrop]]}/>
-   <ambientLight intensity={1.3}/>
-   <directionalLight position={[2.5,4,3.5]} intensity={2.2} color="#fff6e6"/>
-   <directionalLight position={[-3,2,-2]} intensity={.85} color="#fde68a"/>
-   <mesh rotation={[-Math.PI/2,0,0]} position={[0,-.02,0]}>
-    <circleGeometry args={[1.25,28]}/>
-    <meshStandardMaterial color="#d9ecf5" roughness={.82}/>
-   </mesh>
-   <mesh rotation={[-Math.PI/2,0,0]} position={[0,0,0]}>
-    <ringGeometry args={[1.1,1.18,32]}/>
-    <meshBasicMaterial color="#f4c95d" transparent opacity={.7}/>
-   </mesh>
-   <mesh rotation={[-Math.PI/2,0,0]} position={[0,0,0]}>
-    <circleGeometry args={[.62,20]}/>
-    <meshBasicMaterial color="#0f172a" transparent opacity={.26}/>
-   </mesh>
-   <group position={[0,0,0]}>
-    <WardrobeCharacter avatar={avatar} emote={emote}/>
+const camPresetGoals:Record<PreviewCameraView,{pos:[number,number,number];target:[number,number,number]}>={
+ body:{pos:[0,1.2,3.46],target:[0,.92,0]},
+ face:{pos:[0,1.34,2.3],target:[0,1.24,0]},
+ back:{pos:[0,1.2,-3.46],target:[0,.92,0]},
+};
+
+function StudioCameraRig({view,autoSpin,onStopSpin,onCaptureReady}:{
+ view:PreviewCameraView;
+ autoSpin:boolean;
+ onStopSpin:()=>void;
+ onCaptureReady?:(fn:()=>string|null)=>void;
+}){
+ const controlsRef=useRef<OrbitControlsImpl>(null);
+ const {camera,gl,scene}=useThree();
+ const transitionActive=useRef(false);
+ const goalPos=useMemo(()=>new T.Vector3(...camPresetGoals[view].pos),[view]);
+ const goalTarget=useMemo(()=>new T.Vector3(...camPresetGoals[view].target),[view]);
+
+ useEffect(()=>{transitionActive.current=true;},[view]);
+ useEffect(()=>{
+  if(!onCaptureReady)return;
+  onCaptureReady(()=>{
+   try{
+    gl.render(scene,camera);
+    return gl.domElement.toDataURL('image/png');
+   }catch{return null;}
+  });
+ },[gl,scene,camera,onCaptureReady]);
+
+ useFrame((_,rawDt)=>{
+  if(!transitionActive.current||!controlsRef.current)return;
+  const k=1-Math.exp(-Math.min(rawDt,0.05)*7.5);
+  camera.position.lerp(goalPos,k);
+  controlsRef.current.target.lerp(goalTarget,k);
+  controlsRef.current.update();
+  if(camera.position.distanceTo(goalPos)<0.025&&controlsRef.current.target.distanceTo(goalTarget)<0.015){
+   transitionActive.current=false;
+  }
+ });
+
+ return <OrbitControls
+  ref={controlsRef}
+  enablePan={false}
+  minDistance={1.35}
+  maxDistance={4.6}
+  autoRotate={autoSpin}
+  autoRotateSpeed={1.25}
+  onStart={()=>{transitionActive.current=false;onStopSpin();}}
+  target={[0,.82,0]}
+  minPolarAngle={Math.PI*.2}
+  maxPolarAngle={Math.PI*.54}
+ />;
+}
+
+/** Playful 3D sparkle burst + subtle celebration hop whenever the user changes clothes! */
+function OutfitSparkleBurst({burstKey,celebrateKey=0,children}:{burstKey:number;celebrateKey?:number;children:React.ReactNode}){
+ const holder=useRef<T.Group>(null);
+ const popRef=useRef<T.Group>(null);
+ const age=useRef(99);
+ const ringAge=useRef(99);
+ const lastKey=useRef(burstKey);
+ const lastCel=useRef(celebrateKey);
+
+ const ringRef=useRef<T.Mesh>(null);
+ const sparks=useMemo(()=>Array.from({length:16},(_,i)=>{
+  // Biased around flanks & behind so sparkles NEVER block the character's face!
+  const a=Math.PI*0.22+(i/16)*Math.PI*1.56+Math.PI*0.5;
+  const h=0.25+(i%5)*0.28;
+  return {a,h,sp:0.65+(i%3)*0.25,col:['#fde047','#fffaf5','#f472b6','#67e8f9','#fb923c'][i%5]};
+ }),[]);
+
+ useFrame((_,rawDt)=>{
+  const dt=Math.min(rawDt,0.05);
+  if(burstKey!==lastKey.current){
+   lastKey.current=burstKey;
+   age.current=0;
+  }
+  if(celebrateKey!==lastCel.current){
+   lastCel.current=celebrateKey;
+   ringAge.current=0;
+   age.current=0;
+  }
+  age.current+=dt;
+  ringAge.current+=dt;
+  const t=age.current;
+  const rt=ringAge.current;
+  if(popRef.current){
+   if(t<0.4){
+    const hop=Math.sin((t/0.4)*Math.PI)*0.08;
+    const squash=1+Math.sin((t/0.4)*Math.PI)*0.038;
+    popRef.current.position.y=hop;
+    popRef.current.scale.set(2-squash,squash,2-squash);
+   }else{
+    popRef.current.position.y=0;
+    popRef.current.scale.set(1,1,1);
+   }
+  }
+  if(ringRef.current){
+   const active=rt<0.85;
+   ringRef.current.visible=active;
+   if(active){
+    const p=rt/0.85;
+    ringRef.current.position.y=0.1+p*1.45;
+    ringRef.current.scale.setScalar(0.75+p*0.65);
+    (ringRef.current.material as T.MeshBasicMaterial).opacity=(1-p)*0.78;
+   }
+  }
+  if(holder.current){
+   const active=t<0.82;
+   holder.current.visible=active;
+   if(active){
+    const p=t/0.82;
+    const eased=1-Math.pow(1-p,2.4);
+    holder.current.children.forEach((child,idx)=>{
+     const s=sparks[idx];
+     const r=0.58+eased*0.72*s.sp;
+     child.position.set(Math.sin(s.a)*r,s.h+Math.sin(p*Math.PI)*0.22,-Math.abs(Math.cos(s.a))*0.45-0.12);
+     const sc=(1-p)*0.95;
+     child.scale.setScalar(Math.max(0.001,sc));
+     child.rotation.y=t*5;
+     child.rotation.x=t*3;
+    });
+   }
+  }
+ });
+
+ return <>
+  <group ref={popRef}>{children}</group>
+  <mesh ref={ringRef} visible={false} rotation={[Math.PI/2,0,0]}>
+   <torusGeometry args={[0.62,0.022,8,32]}/>
+   <meshBasicMaterial color="#fde047" transparent opacity={0}/>
+  </mesh>
+  <group ref={holder} visible={false}>
+   {sparks.map((s,i)=><mesh key={i}>
+    <octahedronGeometry args={[0.036,0]}/>
+    <meshBasicMaterial color={s.col}/>
+   </mesh>)}
+  </group>
+ </>;
+}
+
+/** Cozy themed 3D studio props: fairy bulbs, mini wrapped gifts, drifting snow, or aurora halo! */
+function StudioStageProps({backdrop}:{backdrop:PreviewBackdrop}){
+ const snowRef=useRef<T.Group>(null);
+ const motesRef=useRef<T.Group>(null);
+
+ const flakes=useMemo(()=>Array.from({length:24},(_,i)=>({
+  x:Math.sin(i*12.7)*1.45,
+  y0:(i/24)*2.5,
+  z:-1.1+Math.cos(i*7.3)*1.15,
+  spd:0.42+(i%4)*0.12,
+  r:0.018+(i%3)*0.009,
+ })),[]);
+
+ useFrame(({clock})=>{
+  const t=clock.elapsedTime;
+  if(snowRef.current){
+   snowRef.current.children.forEach((c,i)=>{
+    const f=flakes[i];
+    const y=2.35-((t*f.spd+f.y0)%2.45);
+    c.position.set(f.x+Math.sin(t*0.9+i)*0.08,y,f.z);
+   });
+  }
+  if(motesRef.current){
+   motesRef.current.rotation.y=t*0.2;
+  }
+ });
+
+ const ringBulbs=useMemo(()=>Array.from({length:12},(_,i)=>{
+  const a=(i/12)*Math.PI*2;
+  return {x:Math.cos(a)*1.16,z:Math.sin(a)*1.16,c:i%3===0?'#fde047':i%3===1?'#f87171':'#86efac'};
+ }),[]);
+
+ return <group>
+  {/* Horizontal Y-up Pedestal snow disk + gold trim ring + fairy light bulbs */}
+  <mesh position={[0,-.025,0]}>
+   <cylinderGeometry args={[1.26,1.34,.08,36]}/>
+   <meshStandardMaterial color={backdrop==='gold'?'#f6ebd5':'#e5f0f7'} roughness={.8}/>
+  </mesh>
+  <mesh rotation={[-Math.PI/2,0,0]} position={[0,.018,0]}>
+   <ringGeometry args={[1.09,1.19,36]}/>
+   <meshBasicMaterial color={backdrop==='aurora'?'#5eead4':'#f4c95d'} transparent opacity={.85}/>
+  </mesh>
+  <mesh rotation={[-Math.PI/2,0,0]} position={[0,.02,0]}>
+   <circleGeometry args={[.62,24]}/>
+   <meshBasicMaterial color="#0f172a" transparent opacity={.2}/>
+  </mesh>
+  {ringBulbs.map((b,i)=><mesh key={i} position={[b.x,.042,b.z]}>
+   <sphereGeometry args={[0.032,8,6]}/>
+   <meshBasicMaterial color={backdrop==='frost'?'#bae6fd':b.c}/>
+  </mesh>)}
+
+  {/* Cozy miniature wrapped presents framing ALL boutique themes! */}
+  <>
+   <group position={[-0.9,.14,-0.52]} rotation={[0,.38,0]}>
+    <mesh><boxGeometry args={[.28,.24,.28]}/><meshStandardMaterial color={backdrop==='frost'?'#3b82f6':'#c82333'} roughness={.55}/></mesh>
+    <mesh><boxGeometry args={[.295,.055,.055]}/><meshStandardMaterial color={backdrop==='frost'?'#e0f2fe':'#f4c95d'} metalness={.4} roughness={.35}/></mesh>
+    <mesh><boxGeometry args={[.055,.255,.295]}/><meshStandardMaterial color={backdrop==='frost'?'#e0f2fe':'#f4c95d'} metalness={.4} roughness={.35}/></mesh>
    </group>
-   <OrbitControls enablePan={false} minDistance={2.2} maxDistance={5.2} autoRotate autoRotateSpeed={1.6} target={[0,.98,0]} minPolarAngle={Math.PI*.25} maxPolarAngle={Math.PI*.52}/>
+   <group position={[0.92,.11,-0.46]} rotation={[0,-.45,0]}>
+    <mesh><boxGeometry args={[.22,.2,.22]}/><meshStandardMaterial color={backdrop==='aurora'?'#7c3aed':'#1e6f5c'} roughness={.55}/></mesh>
+    <mesh><boxGeometry args={[.235,.045,.045]}/><meshStandardMaterial color="#fffaf5" roughness={.4}/></mesh>
+    <mesh><boxGeometry args={[.045,.215,.235]}/><meshStandardMaterial color="#fffaf5" roughness={.4}/></mesh>
+   </group>
+  </>
+
+  {/* Aurora sweeping glow ribbon */}
+  {backdrop==='aurora'&&<group position={[0,1.65,-1.9]} rotation={[0.12,0,0]}>
+   <mesh rotation={[0,0,-0.15]}>
+    <torusGeometry args={[1.9,0.22,8,36,Math.PI*0.75]}/>
+    <meshBasicMaterial color="#2dd4bf" transparent opacity={0.28}/>
+   </mesh>
+   <mesh position={[0.3,0.18,-0.1]} rotation={[0,0,-0.08]}>
+    <torusGeometry args={[1.7,0.18,8,36,Math.PI*0.7]}/>
+    <meshBasicMaterial color="#a855f7" transparent opacity={0.25}/>
+   </mesh>
+  </group>}
+
+  {/* Falling 3D snow in Frost & Aurora */}
+  {(backdrop==='frost'||backdrop==='aurora')&&<group ref={snowRef}>
+   {flakes.map((f,i)=><mesh key={i}><sphereGeometry args={[f.r,6,5]}/><meshBasicMaterial color="#ffffff" transparent opacity={0.82}/></mesh>)}
+  </group>}
+
+  {/* Floating golden dust motes in Cozy & Gold */}
+  {(backdrop==='cozy'||backdrop==='gold')&&<group ref={motesRef} position={[0,0.9,0]}>
+   {Array.from({length:12},(_,i)=>{
+    const a=(i/12)*Math.PI*2;
+    return <mesh key={i} position={[Math.cos(a)*1.08,Math.sin(i*1.9)*0.55,Math.sin(a)*1.08]}>
+     <octahedronGeometry args={[0.025,0]}/><meshBasicMaterial color="#fde68a"/>
+    </mesh>;
+   })}
+  </group>}
+ </group>;
+}
+
+/** Live rotating 3D preview widget for the global Character Wardrobe / Dress-Up Studio. */
+export function CharacterPreview3D({
+ avatar,
+ emote='none',
+ backdrop='cozy',
+ camView='body',
+ burstKey=0,
+ celebrateKey=0,
+ autoSpin:controlledSpin,
+ onAutoSpinChange,
+ onCaptureReady,
+}:{
+ avatar:Avatar;
+ emote?:CharacterEmote;
+ backdrop?:PreviewBackdrop;
+ camView?:PreviewCameraView;
+ burstKey?:number;
+ celebrateKey?:number;
+ autoSpin?:boolean;
+ onAutoSpinChange?:(spin:boolean)=>void;
+ onCaptureReady?:(fn:()=>string|null)=>void;
+}){
+ const [localSpin,setLocalSpin]=useState(true);
+ const spin=controlledSpin??localSpin;
+ const setSpin=(next:boolean)=>{if(onAutoSpinChange)onAutoSpinChange(next);else setLocalSpin(next);};
+ return <div className="cv-preview-canvas" aria-label="Live 3D character preview">
+  <Canvas gl={{preserveDrawingBuffer:true,antialias:true}} camera={{position:[0,1.2,3.46],fov:36}} dpr={[1,1.75]}>
+   <color attach="background" args={[previewBgColors[backdrop]]}/>
+   <ambientLight intensity={backdrop==='gold'?1.4:1.3}/>
+   <directionalLight position={[2.5,4,3.5]} intensity={2.15} color="#fff7eb"/>
+   <directionalLight position={[-3,2,2]} intensity={.8} color={backdrop==='frost'?'#bae6fd':'#fde68a'}/>
+   <directionalLight position={[0,2.2,-3.2]} intensity={1.2} color={backdrop==='aurora'?'#5eead4':'#e0f2fe'}/>
+   <StudioStageProps backdrop={backdrop}/>
+   <OutfitSparkleBurst burstKey={burstKey} celebrateKey={celebrateKey}>
+    <group position={[0,0.02,0]}>
+     <WardrobeCharacter avatar={avatar} emote={emote}/>
+    </group>
+   </OutfitSparkleBurst>
+   <StudioCameraRig view={camView} autoSpin={spin} onStopSpin={()=>setSpin(false)} onCaptureReady={onCaptureReady}/>
   </Canvas>
  </div>;
 }

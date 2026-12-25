@@ -624,12 +624,24 @@ export function V3SkySync({
 
 /** Cinematic sweeping camera paths (skippable anytime) */
 export function cinematicCameraTarget(
- id:'sleigh-flight'|'tree-lighting'|'observatory-aurora'|'festival-fireworks'|'ski-run'|'cathedral-candlelight'|'choir-procession'|'workshop-dispatch'|'express-journey'|'mountain-chapel'|'bell-tower-view'|'underground-sleigh',
+ id:'merry-christmas-sky'|'sleigh-flight'|'tree-lighting'|'observatory-aurora'|'festival-fireworks'|'ski-run'|'cathedral-candlelight'|'choir-procession'|'workshop-dispatch'|'express-journey'|'mountain-chapel'|'bell-tower-view'|'underground-sleigh',
  t:number,
  outPos:T.Vector3,
  outLook:T.Vector3,
 ){
- if(id==='sleigh-flight'){
+ if(id==='merry-christmas-sky'){
+  // Position camera INSIDE z=19 plaza garland so zero overhead wire slices across "MERRY CHRISTMAS" or fireworks!
+  if(t<0.8){
+   const k=T.MathUtils.smoothstep(t,0,0.18);
+   const sway=Math.sin(t*Math.PI*1.1)*1.8;
+   outPos.set(sway,T.MathUtils.lerp(4.9,4.2,k),T.MathUtils.lerp(22,17.2,k));
+   outLook.set(sway*0.2,T.MathUtils.lerp(11,30.5,k),T.MathUtils.lerp(0,-30,k));
+  }else{
+   const back=T.MathUtils.smoothstep(t,0.8,1.0);
+   outPos.set(T.MathUtils.lerp(0.6,0,back),T.MathUtils.lerp(4.2,5.8,back),T.MathUtils.lerp(17.2,31,back));
+   outLook.set(0,T.MathUtils.lerp(30.5,3.2,back),T.MathUtils.lerp(-30,18,back));
+  }
+ }else if(id==='sleigh-flight'){
   const a=t*.72;
   outPos.set(Math.sin(a)*58,18+Math.sin(t*1.9)*5,-12+Math.cos(a)*68);
   outLook.set(0,6,-52);

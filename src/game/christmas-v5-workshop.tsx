@@ -36,6 +36,7 @@ export function WorkshopInteriorV5({
  const miniTrain = useRef<T.Group>(null);
  const hearthFlame = useRef<T.Mesh>(null);
  const clockRef = useRef(0);
+ const testClock=useRef(0);
 
  useFrame((_, rawDt) => {
   const dt = Math.min(rawDt, 0.05);
@@ -52,10 +53,21 @@ export function WorkshopInteriorV5({
    dispatchRef.current.visible=elapsed<2.2;
    dispatchRef.current.position.set(1.5+elapsed*1.3,.77,8.2+elapsed*.45);
   }
-  if (miniTrain.current) {
-   const a = t * 1.15;
-   miniTrain.current.position.set(-9.5 + Math.cos(a) * 2.2, 1.15, 3.2 + Math.sin(a) * 1.35);
-   miniTrain.current.rotation.y = -a + Math.PI * 0.5;
+  testClock.current=testing?testClock.current+dt:0;
+  if(miniTrain.current){
+   const model=miniTrain.current;
+   const trial=testClock.current;
+   model.rotation.set(0,0,0);
+   if(testing&&draft&&draft.recipe!=='train'){
+    const rolling=draft.recipe==='car'||draft.recipe==='sleigh'||draft.recipe==='robot';
+    const forward=rolling?Math.min(3.3,trial*2.5):1.65;
+    model.position.set(-11.15+forward,1.12+(draft.recipe==='robot'?Math.abs(Math.sin(trial*20))*.09:0),3.25);
+    model.rotation.y=rolling?Math.PI/2:trial*1.8;
+   }else{
+    const a=testing?trial*2.7:t*1.15;
+    model.position.set(-9.5+Math.cos(a)*2.2,1.15,3.2+Math.sin(a)*1.35);
+    model.rotation.y=-a+Math.PI*.5;
+   }
   }
   if (hearthFlame.current) {
    hearthFlame.current.scale.set(1 + Math.sin(t * 11) * 0.1, 1 + Math.sin(t * 15) * 0.2, 1);
@@ -63,21 +75,21 @@ export function WorkshopInteriorV5({
  });
 
  return <group name="v5:workshop:interior">
-  <color attach="background" args={['#2b1815']} />
-  <ambientLight intensity={0.95} color="#fff1dc" />
-  <hemisphereLight args={['#ffe8c8', '#5c3424', 0.75]} />
-  <pointLight position={[0, 7.2, -1]} color="#ffd580" intensity={34} distance={34} decay={2} />
-  <pointLight position={[-9.5, 4.8, 4.5]} color="#ff9d5c" intensity={18} distance={20} decay={2} />
-  <pointLight position={[9.5, 4.8, -2]} color="#7dd3fc" intensity={14} distance={18} decay={2} />
+  <color attach="background" args={['#3b221e']} />
+  <ambientLight intensity={1.38} color="#fff3e0" />
+  <hemisphereLight args={['#ffe8c8', '#754434', 0.98]} />
+  <pointLight position={[0, 7.6, 2]} color="#ffe0a3" intensity={42} distance={40} decay={2} />
+  <pointLight position={[-9.5, 5.2, 4.5]} color="#ffad6b" intensity={24} distance={24} decay={2} />
+  <pointLight position={[9.5, 5.2, -2]} color="#90d8ff" intensity={18} distance={22} decay={2} />
 
   {/* Warm hardwood factory floor & festive runners */}
-  <mesh rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[28, 22]} /><meshStandardMaterial color="#7f5539" roughness={0.78} /></mesh>
-  <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}><planeGeometry args={[26, 1.8]} /><meshStandardMaterial color="#9e2a2b" roughness={0.9} /></mesh>
+  <mesh rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[28, 22]} /><meshStandardMaterial color="#966647" roughness={0.76} /></mesh>
+  <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}><planeGeometry args={[26, 1.8]} /><meshStandardMaterial color="#b33032" roughness={0.88} /></mesh>
 
   {/* Grand timber walls & frosted clerestory windows */}
-  <Timber position={[0, 4.5, -10.4]} size={[28, 9, 0.45]} color="#6f282d" />
-  <Timber position={[-13.8, 4.5, 0]} size={[0.45, 9, 22]} color="#5e2129" />
-  <Timber position={[13.8, 4.5, 0]} size={[0.45, 9, 22]} color="#5e2129" />
+  <Timber position={[0, 4.5, -10.4]} size={[28, 9, 0.45]} color="#8c373b" />
+  <Timber position={[-13.8, 4.5, 0]} size={[0.45, 9, 22]} color="#7a2f34" />
+  <Timber position={[13.8, 4.5, 0]} size={[0.45, 9, 22]} color="#7a2f34" />
   {[-9, -3, 3, 9].map(wx => (
    <WindowPane key={wx} position={[wx, 5.2, -10.12]} width={2.2} height={2.5} />
   ))}

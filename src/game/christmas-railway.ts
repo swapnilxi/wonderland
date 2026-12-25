@@ -4,11 +4,13 @@ import {v5CarriageSpecs, v5GrandRailPoints, v5MountainSpurPoints, v5RailwayStati
 import {villageGround} from './christmas-village-v2';
 
 const route=[
- ...v5GrandRailPoints.slice(0,8),
+ v5GrandRailPoints[0],[-17,28],[-25,25],[-31,19],
+ v5GrandRailPoints[2],[-40,8],[-42,15],[-39,23],
+ ...v5GrandRailPoints.slice(3,8),
  ...v5MountainSpurPoints.slice(0,-1).reverse(),
  ...v5GrandRailPoints.slice(11,17),
  [-20,-15],[-20,-9],[-20,3],[-20,11],
- ...v5GrandRailPoints.slice(19),
+ [-19,15],[-14,17],[-11,20],
 ] as const;
 export const christmasRailHeight=(x:number,z:number)=>villageGround(x,z);
 export const christmasRailCurve=new CatmullRomCurve3(route.map(([x,z])=>new Vector3(x,christmasRailHeight(x,z),z)),true);

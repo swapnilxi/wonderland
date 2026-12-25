@@ -2,39 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import {
- auraIds,
- auraLabels,
- backpackIds,
- backpackLabels,
- bootIds,
- bootLabels,
- capeIds,
- capeLabels,
  characterPresets,
- defaultAvatar,
- expressionIds,
- expressionLabels,
- glassesIds,
- glassesLabels,
- gloveIds,
- gloveLabels,
- hairColors,
- hairStyleIds,
- hairStyleLabels,
- handheldIds,
- handheldLabels,
- hatIds,
- hatLabels,
- loadAvatarSlots,
- outfitColors,
- outfitStyleIds,
- outfitStyleLabels,
- randomizeAvatar,
  resolveAvatar,
- saveAvatarSlot,
- scarfIds,
- scarfLabels,
- skinColors,
  type Avatar,
  type CharacterEmote,
 } from '../../game/avatar';
@@ -57,7 +26,7 @@ import {
  type VillageZone,
 } from '../../game/christmas-village-data';
 import { getVehiclesForWorld, vehicleColors, type VehicleType } from '../../game/vehicles';
-import { CharacterPreview3D, type PreviewBackdrop } from '../../game/wardrobe-avatar';
+import { ChristmasDressUpStudio } from './christmas-dress-up-studio';
 import {
  cinematicMeta,
  timePresets,
@@ -128,6 +97,9 @@ type Props={
  onStartArcade:(mode:ArcadeMode)=>void;
  onExitArcade:()=>void;
  onReplayArcade:()=>void;
+ arcadePaused:boolean;
+ onPauseArcade:()=>void;
+ onScenicArcadeExit:()=>void;
  onArcadeInput:(patch:Partial<ArcadeActionInput>)=>void;
  trainTurbo:boolean;
  onToggleTrainTurbo:()=>void;
@@ -135,6 +107,8 @@ type Props={
  onOpenTreeStudio:()=>void;
  onOpenWorkshopStudio:()=>void;
  onOpenWorld?:(worldId:'cocoa'|'ginger'|'scarf'|'bells'|'workshop'|'church'|'cavern'|'chapel')=>void;
+ chaosHud?:{enabled:boolean;score:number;combo:number;eventLabel:string};
+ onToggleChaos?:()=>void;
  onStartObby:(level?:number)=>void;
  onExitObby:()=>void;
  onResetObby:()=>void;
@@ -276,8 +250,8 @@ function MiniMapSVG({hud,progress,expanded=false,onTeleport}:{hud:HudSnapshot;pr
 export function ChristmasVillageHUD({
  hud,prompt,toast,avatar,emote,progress,unlockedCount,audioSettings,audioReady,quality,
  photoMode,photo,raceActive,raceCheckpoint,activeInterior,interiorMovement,interiorOverlay,obbyActive,obbyProgress,obbyElapsedMs,
- arcadeMode,arcadeHud,arcadeProgress,onStartArcade,onExitArcade,onReplayArcade,onArcadeInput,
- trainTurbo,onToggleTrainTurbo,onTrainWhistle,onOpenTreeStudio,onOpenWorkshopStudio,onOpenWorld,
+ arcadeMode,arcadeHud,arcadeProgress,onStartArcade,onExitArcade,onReplayArcade,onArcadeInput,arcadePaused,onPauseArcade,onScenicArcadeExit,
+ trainTurbo,onToggleTrainTurbo,onTrainWhistle,onOpenTreeStudio,onOpenWorkshopStudio,onOpenWorld,chaosHud,onToggleChaos,
  onStartObby,onExitObby,onResetObby,roomCode,friendName,friends,onSetRoomCode,onCreateRoom,onSetFriendName,onCopyInviteLink,
  discovery,ride,onControlsPaused,
  onExit,onUpdateAvatar,onEmote,onSpawnVehicle,onExitVehicle,onHorn,onThrowSnowball,onStartRace,
@@ -288,9 +262,6 @@ export function ChristmasVillageHUD({
  const [drawer,setDrawer]=useState<DrawerId>(null);
  const [hidePhoto,setHidePhoto]=useState(false);
  const [joinCode,setJoinCode]=useState('');
- const [wardrobeTab,setWardrobeTab]=useState<'presets'|'face'|'outfit'|'acc'|'magic'>('presets');
- const [studioBg,setStudioBg]=useState<PreviewBackdrop>('cozy');
- const [savedSlots,setSavedSlots]=useState<(Avatar|null)[]>(()=>loadAvatarSlots());
  const insideAny=!!activeInterior||!!interiorOverlay;
  const currentObbyMeta=obbyLevels[obbyProgress.currentLevel-1]??obbyLevels[0];
  const fmtTime=(ms:number)=>{const s=Math.max(0,Math.floor(ms/1000));return `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;};
@@ -371,6 +342,12 @@ export function ChristmasVillageHUD({
   </header>
 
   {/* GTA × Roblox Obby Mission Tracker */}
+  {chaosHud&&!insideAny&&!discovery&&!arcadeMode&&!obbyActive&&!drawer&&<button type="button" className={`cv-chaos-pill${chaosHud.enabled?' on':''}`} onClick={onToggleChaos} title="Toggle playful obstacles, gusts, rolling snowballs & bonus rush events">
+   <span>{chaosHud.enabled?'🎭 Chaos ON':'🌿 Chill'}</span>
+   {chaosHud.combo>1&&<b>×{chaosHud.combo}</b>}
+   {chaosHud.score>0&&<small>{chaosHud.score} pts</small>}
+   {chaosHud.eventLabel&&<em>{chaosHud.eventLabel}</em>}
+  </button>}
   {obbyActive&&!arcadeMode&&!insideAny&&!discovery&&!ride&&!drawer&&<aside className="cv-mission-card" aria-label="Polar Obby Mission">
    <div className="cv-mission-top">
     <span>🎮 Level {obbyProgress.currentLevel} / 10</span>
@@ -397,7 +374,7 @@ export function ChristmasVillageHUD({
   {arcadeMode&&arcadeHud&&!drawer&&<>
    <aside className="cv-mission-card" aria-label={arcadeHud.title}>
     <div className="cv-mission-top">
-     <span>{'❤️'.repeat(Math.max(0,arcadeHud.hp))}{'🖤'.repeat(Math.max(0,arcadeHud.maxHp-arcadeHud.hp))}</span>
+     {arcadeHud.maxHp>0&&<span>{'❤️'.repeat(Math.max(0,arcadeHud.hp))}{'🖤'.repeat(Math.max(0,arcadeHud.maxHp-arcadeHud.hp))}</span>}
      <span>{arcadeHud.score} pts{arcadeHud.combo>1?` · ×${arcadeHud.combo}`:''}</span>
     </div>
     <strong>{arcadeHud.progressLabel}</strong>
@@ -408,23 +385,27 @@ export function ChristmasVillageHUD({
      <div><i style={{width:`${Math.max(0,(arcadeHud.bossHp/arcadeHud.bossMaxHp)*100)}%`}}/></div>
     </div>}
     <div className="cv-mission-actions">
+     {(arcadeMode==='tunnel'||arcadeMode==='yard')&&<button type="button" onClick={onPauseArcade}>{arcadePaused?'Resume':'Pause'}</button>}
      <button type="button" onClick={onReplayArcade}>↺ Restart</button>
      <button type="button" onClick={()=>setDrawer('games')}>Games</button>
      <button type="button" onClick={onExitArcade}>Exit</button>
     </div>
    </aside>
 
-   {arcadeHud.phase==='playing'&&<div className="cv-arcade-dock">
-    <button type="button" className="cv-action-btn"
+   {arcadeHud.phase==='playing'&&!arcadePaused&&<div className="cv-arcade-dock">
+    {arcadeMode!=='yard'&&<button type="button" className="cv-action-btn"
      onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);onArcadeInput({left:true});}}
-     onPointerUp={()=>onArcadeInput({left:false})} onPointerCancel={()=>onArcadeInput({left:false})} onLostPointerCapture={()=>onArcadeInput({left:false})}>◀</button>
-    {arcadeMode==='tunnel'?<>
+     onPointerUp={()=>onArcadeInput({left:false})} onPointerCancel={()=>onArcadeInput({left:false})} onLostPointerCapture={()=>onArcadeInput({left:false})}>◀</button>}
+    {arcadeMode==='tunnel'||arcadeMode==='yard'?<>
      <button type="button" className="cv-action-btn cv-action-primary"
       onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);onArcadeInput({up:true});}}
-      onPointerUp={()=>onArcadeInput({up:false})} onPointerCancel={()=>onArcadeInput({up:false})} onLostPointerCapture={()=>onArcadeInput({up:false})}>▲ Up</button>
+      onPointerUp={()=>onArcadeInput({up:false})} onPointerCancel={()=>onArcadeInput({up:false})} onLostPointerCapture={()=>onArcadeInput({up:false})}>Accelerate</button>
      <button type="button" className="cv-action-btn"
       onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);onArcadeInput({down:true});}}
-      onPointerUp={()=>onArcadeInput({down:false})} onPointerCancel={()=>onArcadeInput({down:false})} onLostPointerCapture={()=>onArcadeInput({down:false})}>▼ Down</button>
+      onPointerUp={()=>onArcadeInput({down:false})} onPointerCancel={()=>onArcadeInput({down:false})} onLostPointerCapture={()=>onArcadeInput({down:false})}>Brake</button>
+     {arcadeMode==='tunnel'&&<button type="button" className="cv-action-btn cv-action-primary"
+      onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);onArcadeInput({jump:true});}}
+      onPointerUp={()=>onArcadeInput({jump:false})} onPointerCancel={()=>onArcadeInput({jump:false})} onLostPointerCapture={()=>onArcadeInput({jump:false})}>Boost</button>}
     </>:<>
      <button type="button" className="cv-action-btn"
       onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);onArcadeInput({jump:true});}}
@@ -433,25 +414,26 @@ export function ChristmasVillageHUD({
       onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);onArcadeInput({fire:true});}}
       onPointerUp={()=>onArcadeInput({fire:false})} onPointerCancel={()=>onArcadeInput({fire:false})} onLostPointerCapture={()=>onArcadeInput({fire:false})}>⚡ Fire</button>
     </>}
-    <button type="button" className="cv-action-btn"
+    {arcadeMode!=='yard'&&<button type="button" className="cv-action-btn"
      onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);onArcadeInput({right:true});}}
-     onPointerUp={()=>onArcadeInput({right:false})} onPointerCancel={()=>onArcadeInput({right:false})} onLostPointerCapture={()=>onArcadeInput({right:false})}>▶</button>
+     onPointerUp={()=>onArcadeInput({right:false})} onPointerCancel={()=>onArcadeInput({right:false})} onLostPointerCapture={()=>onArcadeInput({right:false})}>▶</button>}
    </div>}
 
    {arcadeHud.phase!=='playing'&&<div className="cv-modal-backdrop">
     <div className="cv-modal cv-result-card">
-     <h2>{arcadeHud.phase==='won'?'🏆 VICTORY!':'💥 Try Again!'}</h2>
+     <h2>{arcadeMode==='yard'?'Parked at the loading bay':arcadeHud.phase==='won'?'🏆 VICTORY!':'💥 Try Again!'}</h2>
      <p style={{margin:'4px 0 12px',color:'#ffe4e6',fontSize:14}}>
-      {arcadeHud.phase==='won'?`You conquered ${arcadeHud.title}!`:`So close! You reached ${arcadeHud.progressLabel}.`}
+      {arcadeMode==='yard'?'The engine is ready to load.':arcadeHud.phase==='won'?`You conquered ${arcadeHud.title}!`:`So close! You reached ${arcadeHud.progressLabel}.`}
      </p>
-     <div className="cv-progress-grid" style={{marginBottom:14}}>
+     {arcadeMode!=='yard'&&<div className="cv-progress-grid" style={{marginBottom:14}}>
       <div className="cv-stat-card"><strong>{arcadeHud.score}</strong><small>Score</small></div>
       <div className="cv-stat-card"><strong>{arcadeHud.phase==='won'?`+${arcadeHud.rewardCoins} 🪙`:'0'}</strong><small>Reward</small></div>
-     </div>
+     </div>}
      {arcadeHud.phase==='won'&&arcadeHud.badge&&<p style={{color:'#fde047',fontWeight:800,margin:'0 0 14px'}}>🏅 Earned Badge: {arcadeHud.badge}</p>}
      <div style={{display:'flex',gap:8,justifyContent:'center',flexWrap:'wrap'}}>
       <button type="button" className="cv-btn-primary" onClick={onReplayArcade}>↺ Play Again</button>
       <button type="button" className="cv-btn-ghost" onClick={()=>setDrawer('games')}>All Games</button>
+      {arcadeMode==='tunnel'&&arcadeHud.phase==='won'&&<button type="button" className="cv-btn-ghost" onClick={onScenicArcadeExit}>Take the mountain exit</button>}
       <button type="button" className="cv-btn-ghost" onClick={onExitArcade}>Back to Village</button>
      </div>
     </div>
@@ -483,8 +465,8 @@ export function ChristmasVillageHUD({
    </button>}
   </div>}
 
-  {arcadeMode==='tunnel'&&arcadeHud?.phase==='playing'&&!drawer&&<div className="cv-flight-hint" role="note">
-   Hold <kbd>Space</kbd> to move up · <kbd>Shift</kbd> Down · <kbd>A/D</kbd> Left &amp; Right
+  {arcadeMode==='tunnel'&&arcadeHud?.phase==='playing'&&!arcadePaused&&!drawer&&<div className="cv-flight-hint" role="note">
+   <kbd>A/D</kbd> Steer · <kbd>W/S</kbd> Accelerate / Brake · <kbd>Space</kbd> Boost
   </div>}
 
   {!insideAny&&!arcadeMode&&!discovery&&!drawer&&(ride==='sleigh'||hud.activeVehicle?.type==='sleigh'||hud.activeVehicle?.type==='carriage')&&<div className="cv-flight-hint" role="note">
@@ -585,88 +567,15 @@ export function ChristmasVillageHUD({
    </div>
   </div>}
 
-  {/* GLOBAL CHARACTER WARDROBE */}
-  {drawer==='wardrobe'&&<div className="cv-modal-backdrop" onClick={close}>
-   <div className="cv-modal cv-modal-wide" onClick={e=>e.stopPropagation()}>
-    <div className="cv-modal-head">
-     <h2>🧥 Global Character Wardrobe</h2>
-     <button type="button" className="cv-close" onClick={close}>✕</button>
-    </div>
-    <div className="cv-wardrobe-layout">
-     <div className="cv-wardrobe-preview">
-      <CharacterPreview3D avatar={avatar} emote={emote} backdrop={studioBg}/>
-      <div className="cv-chip-row" style={{justifyContent:'center'}}>
-       {([['cozy','🔴 Red'],['aurora','🌌 Aurora'],['frost','❄️ Frost'],['gold','✨ Gold']] as const).map(([id,lbl])=>(
-        <button key={id} type="button" className="cv-chip" aria-pressed={studioBg===id} onClick={()=>setStudioBg(id)}>{lbl}</button>
-       ))}
-      </div>
-      <div style={{textAlign:'center',fontSize:13}}>
-       <strong>{characterPresets.find(p=>p.id===resolved.preset)?.icon} {characterPresets.find(p=>p.id===resolved.preset)?.name??'Custom'}</strong>
-       <small style={{display:'block',color:'#ffe4e6',fontSize:11}}>{characterPresets.find(p=>p.id===resolved.preset)?.tagline}</small>
-      </div>
-      <div className="cv-chip-row" style={{justifyContent:'center'}}>
-       {(['none','wave','dance','cheer','jump','sit','sip','laugh'] as CharacterEmote[]).map(e=><button key={e} type="button" className="cv-chip" aria-pressed={emote===e} onClick={()=>onEmote(e)}>{e==='none'?'Idle':e[0].toUpperCase()+e.slice(1)}</button>)}
-      </div>
-      <div className="cv-slot-row">
-       {[0,1,2].map(i=><div key={i} className="cv-slot-pill">
-        <button type="button" className="cv-chip" disabled={!savedSlots[i]} onClick={()=>{if(savedSlots[i])onUpdateAvatar({...savedSlots[i]!});}}>
-         {savedSlots[i]?`Load ${i+1}`:`Slot ${i+1}`}
-        </button>
-        <button type="button" className="cv-chip" onClick={()=>{saveAvatarSlot(i,resolved);setSavedSlots(loadAvatarSlots());}}>💾</button>
-       </div>)}
-      </div>
-      <div style={{display:'flex',gap:6}}>
-       <button type="button" className="cv-btn-ghost" style={{flex:1}} onClick={()=>onUpdateAvatar(randomizeAvatar(resolved))}>🎲 Surprise Me</button>
-       <button type="button" className="cv-btn-primary" style={{flex:1}} onClick={close}>✓ Apply</button>
-      </div>
-      <p className="cv-hint-note">Drag to spin · Scroll to zoom · Saves across all Wonderland worlds.</p>
-     </div>
-     <div className="cv-wardrobe-controls-wrap">
-      <div className="cv-wardrobe-tabs" role="tablist" aria-label="Wardrobe categories">
-       {([['presets','Presets'],['face','Face & Hair'],['outfit','Outfit'],['acc','Extras'],['magic','Magic']] as const).map(([id,label])=>(
-        <button key={id} type="button" role="tab" aria-selected={wardrobeTab===id} className="cv-chip" aria-pressed={wardrobeTab===id} onClick={()=>setWardrobeTab(id)}>{label}</button>
-       ))}
-      </div>
-      <div className="cv-wardrobe-controls">
-      {wardrobeTab==='presets'&&<div className="cv-option-row">
-       <span className="cv-option-label">Character Preset ({characterPresets.length})</span>
-       <div className="cv-preset-grid">
-        {characterPresets.map(p=><button key={p.id} type="button" className="cv-preset-card" aria-pressed={resolved.preset===p.id} onClick={()=>onUpdateAvatar({...p.defaults})}>
-         <span>{p.icon}</span>
-         <strong>{p.name}</strong>
-        </button>)}
-       </div>
-      </div>}
-      {wardrobeTab==='face'&&<>
-       <SwatchRow label="Skin Tone" colors={skinColors} value={resolved.skin} onChange={skin=>onUpdateAvatar({...resolved,skin})}/>
-       <SwatchRow label="Hair Color" colors={hairColors} value={resolved.hair} onChange={hair=>onUpdateAvatar({...resolved,hair})}/>
-       <OptionRow label="Hair Style" items={hairStyleIds} labels={hairStyleLabels} value={resolved.hairStyle} onChange={hairStyle=>onUpdateAvatar({...resolved,hairStyle})}/>
-       <OptionRow label="Expression" items={expressionIds} labels={expressionLabels} value={resolved.expression} onChange={expression=>onUpdateAvatar({...resolved,expression})}/>
-       <OptionRow label="Glasses" items={glassesIds} labels={glassesLabels} value={resolved.glasses} onChange={glasses=>onUpdateAvatar({...resolved,glasses})}/>
-      </>}
-      {wardrobeTab==='outfit'&&<>
-       <SwatchRow label="Outfit Color" colors={outfitColors} value={resolved.outfit} onChange={outfit=>onUpdateAvatar({...resolved,outfit})}/>
-       <OptionRow label="Outfit Style" items={outfitStyleIds} labels={outfitStyleLabels} value={resolved.outfitStyle} onChange={outfitStyle=>onUpdateAvatar({...resolved,outfitStyle})}/>
-       <OptionRow label="Scarf" items={scarfIds.filter(id=>id!=='aurora'||progress.keepsakes.includes('snowglobe')||resolved.scarf===id)} labels={scarfLabels} value={resolved.scarf} onChange={scarf=>onUpdateAvatar({...resolved,scarf})}/>
-       <OptionRow label="Boots" items={bootIds} labels={bootLabels} value={resolved.boots} onChange={boots=>onUpdateAvatar({...resolved,boots})}/>
-      </>}
-      {wardrobeTab==='acc'&&<>
-       <OptionRow label="Hat / Headwear" items={hatIds} labels={hatLabels} value={resolved.hat} onChange={hat=>onUpdateAvatar({...resolved,hat,accessory:hat==='cap'?'cap':hat==='crown'?'crown':'none'})}/>
-       <OptionRow label="Gloves" items={gloveIds} labels={gloveLabels} value={resolved.gloves} onChange={gloves=>onUpdateAvatar({...resolved,gloves})}/>
-       <OptionRow label="Backpack" items={backpackIds} labels={backpackLabels} value={resolved.backpack} onChange={backpack=>onUpdateAvatar({...resolved,backpack})}/>
-       <OptionRow label="Handheld" items={handheldIds} labels={handheldLabels} value={resolved.handheld} onChange={handheld=>onUpdateAvatar({...resolved,handheld})}/>
-      </>}
-      {wardrobeTab==='magic'&&<>
-       <OptionRow label="Cape / Wings" items={capeIds} labels={capeLabels} value={resolved.cape} onChange={cape=>onUpdateAvatar({...resolved,cape})}/>
-       <OptionRow label="Magic Aura" items={auraIds} labels={auraLabels} value={resolved.aura} onChange={aura=>onUpdateAvatar({...resolved,aura})}/>
-      </>}
-      <button type="button" className="cv-btn-ghost" onClick={()=>onUpdateAvatar({...defaultAvatar})}>Reset Look</button>
-      </div>
-      <div className="cv-scroll-fade" aria-hidden="true"/>
-     </div>
-    </div>
-   </div>
-  </div>}
+  {/* GLOBAL CHARACTER WARDROBE — Interactive Dress-Up Studio */}
+  {drawer==='wardrobe'&&<ChristmasDressUpStudio
+   avatar={avatar}
+   emote={emote}
+   progress={progress}
+   onUpdateAvatar={onUpdateAvatar}
+   onEmote={onEmote}
+   onClose={close}
+  />}
 
   {/* GLOBAL VEHICLE GARAGE */}
   {drawer==='garage'&&<div className="cv-modal-backdrop" onClick={close}>
@@ -741,6 +650,9 @@ export function ChristmasVillageHUD({
      <button type="button" className="cv-close" onClick={close}>✕</button>
     </div>
     <div className="cv-audio-stack">
+     <button type="button" className="cv-btn-primary" style={{width:'100%',display:'flex',alignItems:'center',justifyContent:'center',gap:8,background:'linear-gradient(135deg,#fde68a,#f59e0b)',color:'#3f0d16',fontSize:13}} onClick={()=>{onStartCinematic('merry-christmas-sky');close();}}>
+      <span>✨</span> Show &ldquo;Merry Christmas&rdquo; in the Sky
+     </button>
      <div className="cv-option-row">
       <span className="cv-option-label">Time of Day</span>
       <div className="cv-chip-row">

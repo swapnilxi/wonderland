@@ -24,7 +24,12 @@ test('entering a house shows cozy interior and distinct offerings', async ({ pag
   await expect(houseRegion.getByRole('button', { name: /Berry Fudge Box/i })).toBeVisible();
 
   await houseRegion.getByRole('button', { name: /Rainbow Lollipop/i }).tap();
-  await expect(page.getByRole('status')).toContainText('Rainbow Lollipop');
+  const activity = page.getByRole('dialog', { name: 'Rainbow Lollipop' });
+  for (const step of ['Warm the sugar', 'Twirl the candy stick', 'Coat it in rainbow swirls']) {
+    await activity.getByRole('button', { name: step, exact: true }).tap();
+  }
+  await expect(activity.getByRole('status')).toContainText('Rainbow Lollipop');
+  await activity.getByRole('button', { name: 'Back to the shop' }).tap();
   await expect(houseRegion.getByRole('button', { name: /Rainbow Lollipop/i })).toHaveAttribute('data-picked', 'true');
 
   await houseRegion.getByRole('button', { name: /Step outside Sweet Shop/i }).tap();

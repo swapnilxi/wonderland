@@ -111,8 +111,8 @@ function CocoaCafeWorld({ state, onTapMug }: { state: CocoaState; onTapMug: () =
   <group ref={mugRef} position={[0, 1.48, -1.45]} onClick={e => { e.stopPropagation(); onTapMug(); }}>
    <mesh position={[0, 0.04, 0]}><cylinderGeometry args={[1.05, 1.1, 0.08, 24]} /><meshStandardMaterial color="#b08968" /></mesh>
    <mesh position={[0, 0.55, 0]}><cylinderGeometry args={[0.76, 0.66, 0.96, 24]} /><meshStandardMaterial color="#dc2626" roughness={0.35} /></mesh>
-   {/* Handle */}
-   <mesh position={[0.78, 0.55, 0]} rotation={[0, 0, Math.PI / 2]}><torusGeometry args={[0.28, 0.085, 8, 16, Math.PI]} /><meshStandardMaterial color="#dc2626" roughness={0.35} /></mesh>
+   {/* Handle oriented cleanly outward */}
+   <mesh position={[0.72, 0.56, 0]} rotation={[0, 0, -Math.PI / 2]}><torusGeometry args={[0.28, 0.085, 8, 16, Math.PI]} /><meshStandardMaterial color="#dc2626" roughness={0.35} /></mesh>
    {/* Gold festive rim */}
    <mesh position={[0, 1.02, 0]} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[0.76, 0.045, 8, 24]} /><meshStandardMaterial color="#f5d07a" metalness={0.8} /></mesh>
    {/* Liquid Surface */}
@@ -163,7 +163,7 @@ function CocoaCafeWorld({ state, onTapMug }: { state: CocoaState; onTapMug: () =
 function GingerBakeryWorld({ state, onTapCookie }: { state: GingerState; onTapCookie: () => void }) {
  const spinRef = useRef<T.Group>(null);
  const flameRef = useRef<T.Mesh>(null);
- const crustColor = state.baked === 'raw' ? '#d9b38c' : state.baked === 'golden' ? '#b86f3e' : state.baked === 'crisp' ? '#9c562c' : '#3f2820';
+ const crustColor = state.baked === 'raw' ? '#b88458' : state.baked === 'golden' ? '#9c5228' : state.baked === 'crisp' ? '#7a3f1e' : '#3a2219';
 
  useFrame(({ clock }) => {
   const t = clock.elapsedTime;
@@ -184,8 +184,8 @@ function GingerBakeryWorld({ state, onTapCookie }: { state: GingerState; onTapCo
   {/* Glowing Brick Baker's Oven (Left) */}
   <group position={[-4.1, 0, -3.2]}>
    <Timber position={[0, 1.8, 0]} size={[2.8, 3.6, 1.8]} color="#9e3b33" />
-   <mesh position={[0, 1.35, 0.86]}><cylinderGeometry args={[0.85, 0.85, 0.25, 16, 1, false, 0, Math.PI]} /><meshBasicMaterial color="#1a1210" /></mesh>
-   <mesh ref={flameRef} position={[0, 1.25, 0.92]}><coneGeometry args={[0.52, 0.9, 8]} /><meshBasicMaterial color="#ff9f1c" /></mesh>
+   <mesh position={[0, 1.35, 0.96]}><cylinderGeometry args={[0.85, 0.85, 0.14, 16, 1, false, 0, Math.PI]} /><meshBasicMaterial color="#1a1210" /></mesh>
+   <mesh ref={flameRef} position={[0, 1.25, 1.08]}><coneGeometry args={[0.46, 0.82, 8]} /><meshBasicMaterial color="#ff9f1c" /></mesh>
   </group>
   {/* Pastel Candy Jars (Right) */}
   {[[3.2, '#f472b6'], [4.0, '#38bdf8'], [4.8, '#fde047']].map(([x, col], i) => (
@@ -220,13 +220,13 @@ function GingerBakeryWorld({ state, onTapCookie }: { state: GingerState; onTapCo
     </>}
     {/* Live Cookie Decorations */}
     {state.toppings.includes('icing') && <mesh position={[0, 0.28, 0]} rotation={[Math.PI / 2, 0, 0]}>
-     <torusGeometry args={[0.65, 0.06, 8, 24]} /><meshStandardMaterial color="#fffaf7" roughness={0.65} />
+     <torusGeometry args={[0.55, 0.055, 8, 24]} /><meshStandardMaterial color="#fffaf7" roughness={0.65} />
     </mesh>}
-    {state.toppings.includes('buttons') && [[-0.25, 0], [0.25, 0], [0, -0.3], [0, 0.3]].map(([bx, bz], i) => (
-     <mesh key={i} position={[bx, 0.32, bz]}><sphereGeometry args={[0.12, 10, 8]} /><meshStandardMaterial color={i % 2 ? '#ef4444' : '#22c55e'} /></mesh>
+    {state.toppings.includes('buttons') && [[-0.22, -0.04], [0.22, -0.04], [0, -0.3], [0, 0.24]].map(([bx, bz], i) => (
+     <mesh key={i} position={[bx, 0.3, bz]}><sphereGeometry args={[0.1, 10, 8]} /><meshStandardMaterial color={i % 2 ? '#ef4444' : '#22c55e'} /></mesh>
     ))}
-    {state.toppings.includes('gumdrops') && [[-0.5, -0.35], [0.5, -0.35], [-0.45, 0.45], [0.45, 0.45]].map(([gx, gz], i) => (
-     <mesh key={i} position={[gx, 0.3, gz]}><coneGeometry args={[0.13, 0.22, 10]} /><meshStandardMaterial color={['#f472b6', '#38bdf8', '#fde047', '#4ade80'][i]} emissive={['#f472b6', '#38bdf8', '#fde047', '#4ade80'][i]} emissiveIntensity={0.28} /></mesh>
+    {state.toppings.includes('gumdrops') && [[-0.62, -0.45], [0.62, -0.45], [-0.52, 0.45], [0.52, 0.45]].map(([gx, gz], i) => (
+     <mesh key={i} position={[gx, 0.28, gz]}><coneGeometry args={[0.11, 0.19, 10]} /><meshStandardMaterial color={['#f472b6', '#38bdf8', '#fde047', '#4ade80'][i]} emissive={['#f472b6', '#38bdf8', '#fde047', '#4ade80'][i]} emissiveIntensity={0.28} /></mesh>
     ))}
     {state.toppings.includes('holly') && <mesh position={[0, 0.36, -0.58]}>
      <sphereGeometry args={[0.13, 10, 8]} /><meshStandardMaterial color="#dc2626" emissive="#dc2626" emissiveIntensity={0.35} />
@@ -253,19 +253,20 @@ function ScarfAtelierWorld({ state, onWeave }: { state: ScarfState; onWeave: () 
   <pointLight position={[0, 4.4, 0]} color="#fde68a" intensity={24} distance={22} decay={2} />
   <mesh rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[14, 12]} /><meshStandardMaterial color="#6e544a" roughness={0.78} /></mesh>
   <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0.6]}><circleGeometry args={[3.4, 32]} /><meshStandardMaterial color="#1e6f5c" roughness={0.92} /></mesh>
-  <Timber position={[0, 2.8, -4.6]} size={[14, 5.6, 0.35]} color="#dce8e3" />
-  <Timber position={[-6.8, 2.8, 0]} size={[0.35, 5.6, 12]} color="#c9dad3" />
-  <Timber position={[6.8, 2.8, 0]} size={[0.35, 5.6, 12]} color="#c9dad3" />
+  <Timber position={[0, 2.8, -4.6]} size={[14, 5.6, 0.35]} color="#2b3d3a" />
+  <Timber position={[-6.8, 2.8, 0]} size={[0.35, 5.6, 12]} color="#233330" />
+  <Timber position={[6.8, 2.8, 0]} size={[0.35, 5.6, 12]} color="#233330" />
   <Garland points={[[-5.6, 4.2, -3.9], [0, 3.7, -3.7], [5.6, 4.2, -3.9]]} color="#fde68a" />
-  {/* Colorful Yarn Spool Wall Cubbies */}
+  {/* Walnut Yarn Wall Shelf grounding all 7 yarn spools */}
+  <Timber position={[0.2, 2.38, -4.18]} size={[8.6, 0.22, 0.85]} color="#5c3d2e" />
   {[-3.4, -2.2, -1.0, 0.2, 1.4, 2.6, 3.8].map((x, i) => (
    <mesh key={x} position={[x, 2.85, -4.2]} rotation={[Math.PI / 2, 0, 0]}>
     <cylinderGeometry args={[0.36, 0.36, 0.55, 14]} />
     <meshStandardMaterial color={['#d62839', '#f4c95d', '#1e7a6e', '#ec4899', '#38bdf8', '#c084fc', '#f8fafc'][i]} roughness={0.85} />
    </mesh>
   ))}
-  {/* Centerpiece Rotating Live 3D Scarf & Matching Hat Showcase */}
-  <group ref={standRef} position={[0, 0, -1.5]} onClick={e => { e.stopPropagation(); onWeave(); }}>
+  {/* Centerpiece Rotating Live 3D Scarf & Matching Hat Showcase (lifted cleanly above HUD!) */}
+  <group ref={standRef} position={[0, 0.45, -1.5]} onClick={e => { e.stopPropagation(); onWeave(); }}>
    <Timber position={[0, 0.15, 0]} size={[2.2, 0.3, 2.2]} color="#5c3d2e" />
    <mesh position={[0, 1.35, 0]}><cylinderGeometry args={[0.1, 0.14, 2.4, 10]} /><meshStandardMaterial color="#d4a34a" metalness={0.8} /></mesh>
    <mesh position={[0, 1.65, 0]}><sphereGeometry args={[0.52, 16, 14]} /><meshStandardMaterial color="#f5e6d8" roughness={0.7} /></mesh>
@@ -318,14 +319,21 @@ function BellMusicWorld({ state, onStrikeBell }: { state: BellState; onStrikeBel
      <mesh position={[0, -0.95, 0]} scale={scale}><coneGeometry args={[0.45, 0.85, 16]} />
       <meshStandardMaterial color={BELL_COLORS[i]} emissive={isTarget ? '#38bdf8' : '#f59e0b'} emissiveIntensity={isTarget ? 1.4 : 0.25} metalness={0.86} roughness={0.18} />
      </mesh>
+     <mesh position={[0, -1.32 * scale + 0.35 * (scale - 1), 0]} rotation={[Math.PI / 2, 0, 0]} scale={scale}>
+      <torusGeometry args={[0.45, 0.055, 8, 20]} /><meshStandardMaterial color="#f5d07a" metalness={0.88} roughness={0.18} />
+     </mesh>
      <mesh position={[0, -1.36, 0]}><sphereGeometry args={[0.11, 8, 6]} /><meshStandardMaterial color="#b45309" /></mesh>
     </group>
    </group>;
   })}
-  {/* Spinning Music Box Star Display */}
-  <mesh ref={boxStar} position={[0, 1.05, -3.5]}>
-   <octahedronGeometry args={[0.55]} /><meshStandardMaterial color="#fde047" emissive="#f59e0b" emissiveIntensity={1.2} metalness={0.8} />
-  </mesh>
+  {/* Grounded Spinning Music Box Star Display on Brass Pedestal */}
+  <group position={[0, 0, -3.5]}>
+   <Timber position={[0, 0.42, 0]} size={[1.1, 0.84, 1.1]} color="#5c3d2e" />
+   <mesh position={[0, 0.88, 0]}><cylinderGeometry args={[0.58, 0.62, 0.1, 18]} /><meshStandardMaterial color="#f5d07a" metalness={0.82} /></mesh>
+   <mesh ref={boxStar} position={[0, 1.42, 0]}>
+    <octahedronGeometry args={[0.44]} /><meshStandardMaterial color="#fde047" emissive="#f59e0b" emissiveIntensity={1.2} metalness={0.8} />
+   </mesh>
+  </group>
  </group>;
 }
 

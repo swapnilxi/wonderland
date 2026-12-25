@@ -34,15 +34,15 @@ function gridIndices(columns:number,rows:number){
  return indices;
 }
 
-function buildTerrain(){
+function buildTerrain(segments:number){
  const positions:number[]=[],colors:number[]=[];
- const segments=228,half=171;
- const blue=new T.Color('#a6bdd9'),white=new T.Color('#e0edf6'),river=new T.Color('#455865');
+ const half=171;
+ const blue=new T.Color('#a6bdd9'),white=new T.Color('#e0edf6'),river=new T.Color('#455865'),color=new T.Color();
  for(let j=0;j<=segments;j++)for(let i=0;i<=segments;i++){
   const x=i/segments*half*2-half,z=j/segments*half*2-half;
   const y=snowHeight(x,z);
   const drift=.63+.14*Math.sin(x*.43+z*.18)+.13*Math.cos(z*.39-x*.1)+.08*Math.sin(x*1.1-z*.9);
-  const c=blue.clone().lerp(white,drift).lerp(river,T.MathUtils.smoothstep(-y,.2,1.55));
+  const c=color.copy(blue).lerp(white,drift).lerp(river,T.MathUtils.smoothstep(-y,.2,1.55));
   positions.push(x,y-.07,z);colors.push(c.r,c.g,c.b);
  }
  return surface(positions,gridIndices(segments,segments),colors);
@@ -355,8 +355,11 @@ function Falls(){
  </group>;
 }
 
-export function VillageLandscape({children}:{children?:ReactNode}){
- const terrain=useGeometry(buildTerrain),river=useGeometry(buildRiver);
+const fineTerrain=()=>buildTerrain(228);
+const compactTerrain=()=>buildTerrain(152);
+
+export function VillageLandscape({children,compact=false}:{children?:ReactNode;compact?:boolean}){
+ const terrain=useGeometry(compact?compactTerrain:fineTerrain),river=useGeometry(buildRiver);
  return <>
   <mesh geometry={terrain} receiveShadow><meshStandardMaterial vertexColors roughness={.94}/></mesh>
   {lanes.map((entry,i)=><Lane key={i} entry={entry}/>)}
@@ -451,6 +454,7 @@ export function Snowbanks(){
    }else if(i<76){x=riverCenter(i*4.7-270)+(i%2?1:-1)*(5.1+k);z=i*4.7-270;}
    else{x=Math.sin(t)*89*k;z=40+Math.cos(t)*29;}
    if(lanes.some(l=>l.points.some(([px,pz])=>Math.hypot(x-px,z-pz)<2.3)))continue;
+   if(x>22&&x<66&&z>-44&&z<-16)continue; // Keep Cathedral/Gardens & east train curve clear of snowbanks
    entries.push({position:[x,villageGround(x,z)-.29,z],scale:[1+k*2,.45+k*.71,.6+k*1.32],
     rotation:t,shade:new T.Color(i%4===0?'#c4d4e4':'#d9e6f0')});
   }

@@ -16,7 +16,7 @@ export const auraIds=['none','snowflakes','stars','aurora','hearts'] as const;
 export type AuraId=typeof auraIds[number];
 
 export const characterPresetIds=[
- 'explorer','santa','mrs-claus','elf','snowman','reindeer','robo-cat','sunny-kid','ribbon-pal','cheeky-kid','mizuka','lantern-keeper','northern-postie',
+ 'explorer','santa','mrs-claus','elf','snowman','reindeer','robo-cat','sunny-kid','ribbon-pal','cheeky-kid','sinchinu','mizuka','lantern-keeper','northern-postie',
  'conductor','knight','astronaut','ninja','wizard','robot-hero',
 ] as const;
 export type CharacterPresetId=typeof characterPresetIds[number];
@@ -45,7 +45,7 @@ export type GlassesId=typeof glassesIds[number];
 export const handheldIds=['none','lantern','candy-cane','gift-box','cocoa','bell','snowball'] as const;
 export type HandheldId=typeof handheldIds[number];
 
-export type CharacterEmote='none'|'wave'|'dance'|'jump'|'cheer'|'sit'|'sip'|'laugh'|'kneel';
+export type CharacterEmote='none'|'wave'|'dance'|'jump'|'cheer'|'sit'|'sip'|'laugh'|'kneel'|'sing';
 
 export type Avatar={
  outfit:string;
@@ -66,6 +66,7 @@ export type Avatar={
  cape?:CapeId;
  aura?:AuraId;
 };
+export type ResolvedAvatar=Required<Avatar>;
 
 export type CharacterPreset={
  id:CharacterPresetId;
@@ -118,6 +119,10 @@ export const characterPresets:CharacterPreset[]=[
  {
   id:'cheeky-kid',name:'Cheeky Kid',tagline:'Playful red-tee cartoon kid with bold brows',icon:'😄',category:'original',
   defaults:{outfit:'#c82333',skin:'#f5c9a9',hair:'#231d32',accessory:'none',preset:'cheeky-kid',hat:'none',outfitStyle:'classic',scarf:'none',gloves:'none',backpack:'none',boots:'gold',glasses:'none',handheld:'none'},
+ },
+ {
+  id:'sinchinu',name:'sinChinu',tagline:'Mischievous oversized-head kid · Classic & Santa outfits!',icon:'😝',category:'original',
+  defaults:{outfit:'#c82333',skin:'#f5c9a9',hair:'#231d32',accessory:'none',preset:'sinchinu',hat:'none',outfitStyle:'classic',scarf:'none',gloves:'none',backpack:'none',boots:'default',glasses:'none',handheld:'none',hairStyle:'classic',expression:'happy',cape:'none',aura:'none'},
  },
  {
   id:'mizuka',name:'Mizuka',tagline:'Sweet original friend in pink collared sweater & pigtails',icon:'🌸',category:'original',

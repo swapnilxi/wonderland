@@ -105,6 +105,8 @@ class ChristmasAudioEngine{
  private ctx:AudioContext|null=null;
  private master:GainNode|null=null;
  private musicBus:GainNode|null=null;
+ private ceremonyBus:GainNode|null=null;
+ private recordings=new Map<string,AudioBuffer>();
  private ambienceBus:GainNode|null=null;
  private sfxBus:GainNode|null=null;
  private dialogueBus:GainNode|null=null;
@@ -149,6 +151,8 @@ class ChristmasAudioEngine{
     limiter.ratio.value=6;
     this.master=this.ctx.createGain();
     this.musicBus=this.ctx.createGain();
+    this.ceremonyBus=this.ctx.createGain();
+    this.ceremonyBus.connect(this.master);
     this.ambienceBus=this.ctx.createGain();
     this.sfxBus=this.ctx.createGain();
     this.dialogueBus=this.ctx.createGain();
@@ -237,12 +241,20 @@ class ChristmasAudioEngine{
   this.applyVolumes();
  }
 
+ private musicDuck=1;
+
+ duckMusic(gain:number){
+  this.musicDuck=gain;
+  this.applyVolumes();
+ }
+
  private applyVolumes(){
   if(!this.ctx||!this.master||!this.musicBus||!this.ambienceBus||!this.sfxBus)return;
   const t=this.ctx.currentTime;
   this.master.gain.setTargetAtTime(this.settings.muted?0:.95,t,.06);
   if(this.dialogueBus)this.dialogueBus.gain.setTargetAtTime(this.settings.dialogue*.78,t,.08);
-  this.musicBus.gain.setTargetAtTime(this.settings.music*.85,t,.08);
+  this.musicBus.gain.setTargetAtTime(this.settings.music*.85*this.musicDuck,t,.08);
+  this.ceremonyBus?.gain.setTargetAtTime(this.settings.music,t,.08);
   this.ambienceBus.gain.setTargetAtTime(this.settings.ambience*.65,t,.12);
   this.sfxBus.gain.setTargetAtTime(this.settings.sfx*.82,t,.06);
  }
@@ -257,7 +269,7 @@ class ChristmasAudioEngine{
   const blend=Math.max(0,1-Math.hypot(x-best.x,z-best.z)/best.radius);
   const pan=((best.x-x)*Math.cos(yaw)-(best.z-z)*Math.sin(yaw))/15;
   this.musicPan?.pan.setTargetAtTime(this.settings.spatial&&!inInterior?Math.max(-.45,Math.min(.45,pan)):0,t,.3);
-  this.musicBus?.gain.setTargetAtTime(this.settings.music*(inInterior?.58:this.settings.spatial?.68+blend*.27:.9),t,.2);
+  this.musicBus?.gain.setTargetAtTime(this.musicDuck*this.settings.music*(inInterior?.58:this.settings.spatial?.68+blend*.27:.9),t,.2);
   if(!this.settings.spatial){
    this.windGain.gain.setTargetAtTime(inInterior?.008:.03,t,.25);
    this.fireGain.gain.setTargetAtTime(inInterior?.08:.01,t,.25);
@@ -426,15 +438,59 @@ class ChristmasAudioEngine{
   src.start(now,Math.random()*.7,.14);
  }
 
+ playRecording(track:'reading'|'reflection'|'procession'|'express-departure',started:number,position?:readonly [number,number]){
+  if(position&&Math.hypot(this.lastListener.x-position[0],this.lastListener.z-position[1])>32)return;
+  const context=this.ctx;
+  const bus=track==='express-departure'?this.panFor(position?.[0],position?.[1]):track==='procession'?this.ceremonyBus:this.dialogueBus;
+  if(!context||!bus||!this.active)return;
+  const controller=new AbortController();
+  let source:AudioBufferSourceNode|null=null;
+  const halt=()=>{
+   if(!source)return;
+   source.stop();
+   source.disconnect();
+   source=null;
+  };
+  const sync=async()=>{
+   if(document.hidden){halt();return;}
+   if(controller.signal.aborted||source)return;
+   try{
+    let buffer=this.recordings.get(track);
+    if(!buffer){
+     const response=await fetch('/christmas-audio/'+track+'.mp3',{signal:controller.signal});
+     if(!response.ok)return;
+     buffer=await context.decodeAudioData(await response.arrayBuffer());
+     if(controller.signal.aborted)return;
+     this.recordings.set(track,buffer);
+    }
+    const offset=(performance.now()-started)/1000;
+    if(document.hidden||offset>=buffer.duration||controller.signal.aborted||source)return;
+    source=context.createBufferSource();
+    source.buffer=buffer;
+    source.connect(bus);
+    source.start(0,Math.max(0,offset));
+   }catch{/* A failed sound asset cannot interrupt play. */}
+  };
+  void sync();
+  document.addEventListener('visibilitychange',sync);
+  return ()=>{
+   controller.abort();
+   document.removeEventListener('visibilitychange',sync);
+   halt();
+  };
+ }
+
  private organAt=-Infinity;
  playOrgan(midi:number,choir=false){
   if(!this.started||!this.ctx||!this.sfxBus||this.settings.muted)return;
   const now=this.ctx.currentTime;
   if(now-this.organAt<.13)return;
   this.organAt=now;
-  this.tone(hz(midi),choir?.8:.42,choir?'sine':'triangle',.12,now,this.sfxBus);
-  this.tone(hz(midi+12),.36,'sine',.04,now,this.sfxBus);
-  if(choir)this.tone(hz(midi-12),.82,'triangle',.04,now,this.sfxBus);
+  const bus=choir?this.ceremonyBus:this.sfxBus;
+  if(!bus)return;
+  this.tone(hz(midi),choir?.8:.42,choir?'sine':'triangle',.12,now,bus);
+  this.tone(hz(midi+12),.36,'sine',.04,now,bus);
+  if(choir)this.tone(hz(midi-12),.82,'triangle',.04,now,bus);
  }
 
  playBell(noteIndex=0,sx?:number,sz?:number){

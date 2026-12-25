@@ -64,7 +64,7 @@ test('tree decoration studio, toy workshop bench, city train tunnel, and interac
   await page.getByTitle('World Map & Quick Travel').click();
   await page.getByRole('button', { name: /Polar Express Tunnel/ }).click();
   await page.waitForTimeout(400);
-  const tunnelPrompt = page.locator('.cv-prompt-btn', { hasText: /Sleigh Tunnel/i });
+  const tunnelPrompt = page.locator('.cv-prompt-btn', { hasText: /magical sleigh course/i });
   await page.keyboard.down('w');
   for (let i = 0; i < 8; i++) {
     if (await tunnelPrompt.isVisible().catch(() => false)) break;
@@ -73,7 +73,7 @@ test('tree decoration studio, toy workshop bench, city train tunnel, and interac
   await page.keyboard.up('w');
   if (await tunnelPrompt.isVisible().catch(() => false)) {
     await tunnelPrompt.click();
-    await expect(page.locator('.cv-zone-badge')).toContainText('Sleigh Tunnel Dodge');
+    await expect(page.getByRole('region',{name:'Magical sleigh course'})).toBeVisible();
   }
 
   expect(errors).toEqual([]);

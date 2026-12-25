@@ -20,10 +20,10 @@ test('explore gate asks consent and opens unlimited code-made worlds',async({pag
  await page.screenshot({path:'test-results/explore-worlds-mobile.png'});
  await expect(page.getByText('WORLD 1', {exact:false})).toBeVisible();
  for(let i=2;i<=5;i++){
-  await page.getByRole('button',{name:'Open next world'}).tap();
+  await page.getByRole('button',{name:'Next random →',exact:true}).tap();
   await expect(page.getByText('WORLD '+i,{exact:false})).toBeVisible();
  }
- await page.getByRole('button',{name:'Describe a world'}).tap();
+ await page.getByRole('button',{name:'Describe',exact:true}).tap();
  await page.getByLabel('What world would you like to see?').fill('A quiet snow forest');
  await page.getByRole('button',{name:'Create world'}).tap();
  await expect(page.getByRole('heading',{name:'A Quiet Snow Forest'})).toBeVisible();

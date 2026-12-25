@@ -44,8 +44,9 @@ export function GrandChristmasTreeV5({
 }) {
  const starRef = useRef<T.Group>(null);
  const bulbsRef = useRef<T.InstancedMesh>(null);
- const bulb=new T.Object3D();
- const bulbColor=new T.Color();
+ const bulb=useMemo(()=>new T.Object3D(),[]);
+ const bulbColor=useMemo(()=>new T.Color(),[]);
+ const bulbFrame=useRef(-1);
 
  const palette = design ? treeThemeColors[design.theme] : ['#d62839', '#f4c95d', '#38bdf8', '#f8fafc'];
  const garlandColor = design?.garland === 'silver' ? '#e2e8f0' : design?.garland === 'crimson' ? '#dc2626' : '#f4c95d';
@@ -85,7 +86,8 @@ export function GrandChristmasTreeV5({
    starRef.current.rotation.y = t * 0.38;
    starRef.current.scale.setScalar(1 + Math.sin(t * (dancing ? 6 : 2.2)) * 0.1);
   }
-  if (bulbsRef.current) {
+  if (bulbsRef.current&&Math.floor(t*24)!==bulbFrame.current) {
+   bulbFrame.current=Math.floor(t*24);
    const mode = design?.lights ?? 'warm';
    const bulbs=bulbsRef.current;
    fairyLights.forEach(([x,y,z],i)=>{
@@ -247,7 +249,7 @@ export function ChristmasGardensV5() {
  * blazing headlamp + beam, coal tender, illuminated passenger coach, hot chocolate lounge car,
  * gift cargo flatcar with wrapped presents, and panoramic observation tail car!
  */
-function HeroLocomotiveV5({distance}:{distance:RefObject<number>}) {
+export function HeroLocomotiveV5({distance}:{distance:RefObject<number>}) {
  const steam = useRef<T.Group>(null);
  const wheels = useRef<T.Mesh[]>([]);
  const rods = useRef<T.Mesh[]>([]);

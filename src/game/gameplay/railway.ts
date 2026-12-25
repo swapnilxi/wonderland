@@ -15,7 +15,20 @@ export function createRailway<T extends RailStop>(curve:Curve<Vector3>, stops:re
   const cruise=Math.max(0,(distance-peak*ramp)/peak);
   return {stop,next,distance,peak,ramp,cruise,duration:stop.dwell+2*ramp+cruise};
  });
- const period=legs.reduce((total,leg)=>total+leg.duration,0);
+ const arrivals=new Map<string,number>();
+ let period=0;
+ for(const leg of legs){
+  arrivals.set(leg.stop.id,period);
+  period+=leg.duration;
+ }
+ const first=ordered[0];
+ function untilStop(id:string,seconds:number){
+  const arrival=arrivals.get(id);
+  if(arrival===undefined)return null;
+  const time=MathUtils.euclideanModulo(seconds,period);
+  const stop=ordered.find(item=>item.id===id)!;
+  return time>=arrival&&time<arrival+stop.dwell?0:MathUtils.euclideanModulo(arrival-time,period);
+ }
  function sample(seconds:number):RailState {
   let time=MathUtils.euclideanModulo(seconds,period);
   for(const leg of legs){
@@ -26,7 +39,7 @@ export function createRailway<T extends RailStop>(curve:Curve<Vector3>, stops:re
    const traveled=t<leg.ramp?.5*acceleration*t*t:remaining<leg.ramp?leg.distance-.5*acceleration*remaining*remaining:leg.peak*(t-leg.ramp*.5);
    return {distance:loop(leg.stop.distance+traveled),speed:Math.min(leg.peak,acceleration*t,acceleration*remaining),stoppedAt:null,next:leg.next.id,seconds:remaining};
   }
-  return {distance:ordered[0].distance,speed:0,stoppedAt:ordered[0].id,next:legs[0].next.id,seconds:0};
+  return {distance:first.distance,speed:0,stoppedAt:first.id,next:legs[0].next.id,seconds:first.dwell};
  }
  // Pre-sample the curve once. Each frame needs two interpolations per vehicle and no curve searches.
  const steps=Math.ceil(length*6);
@@ -43,5 +56,5 @@ export function createRailway<T extends RailStop>(curve:Curve<Vector3>, stops:re
   position.copy(front).add(rear).multiplyScalar(.5);
   direction.subVectors(front,rear).normalize();
  }
- return {length,stops:ordered,period,sample,point,pose};
+ return {length,stops:ordered,period,sample,untilStop,point,pose};
 }

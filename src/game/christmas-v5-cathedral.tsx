@@ -426,19 +426,24 @@ function VotiveStand({colors,onOpen,position}:{colors:readonly (string|null)[];o
 
 export function CathedralInteriorV5({
  onExit,
- onRingHymn,
+ onRingHymn,onRingBell,onOrgan,
  candleColors,onLightCandle, bellStrikes,
 }: {
  onExit: () => void;
  onRingHymn: () => void;
+ onRingBell:(index:number)=>void;
+ onOrgan:(midi:number)=>void;
  candleColors:Record<CandleStation,readonly (string|null)[]>;
  onLightCandle:(station:CandleStation)=>void;
  bellStrikes:readonly number[];
 }) {
- const bellRope=useRef<T.Group>(null);
+ const bellRopes=useRef<(T.Group|null)[]>([]);
  useFrame(()=>{
-  const t=(performance.now()-Math.max(...bellStrikes))/1000;
-  if(bellRope.current)bellRope.current.rotation.z=t<2?Math.sin(t*12)*.36*Math.exp(-t*2):0;
+  const now=performance.now();
+  bellRopes.current.forEach((rope,i)=>{
+   const t=(now-(bellStrikes[i]??-Infinity))/1000;
+   if(rope)rope.rotation.z=t<2?Math.sin(t*12)*.36*Math.exp(-t*2):0;
+  });
  });
 
  return <group name="v5:cathedral:interior">
@@ -641,9 +646,18 @@ export function CathedralInteriorV5({
    <mesh position={[0, 1.55, 0]}><coneGeometry args={[0.42, 0.72, 14]} /><meshStandardMaterial color="#f5d07a" emissive="#f59e0b" emissiveIntensity={0.35} metalness={0.85} roughness={0.2} /></mesh>
   </group>
 
-  <group ref={bellRope} position={[6.85,3,-4.4]} onClick={e=>{e.stopPropagation();onRingHymn();}}>
+  {[0,1,2,3].map(index=><group key={index} ref={node=>{bellRopes.current[index]=node;}} position={[6.8+index*.52,3,-4.4]}
+   onClick={event=>{event.stopPropagation();onRingBell(index);}}>
    <mesh position={[0,-1.1,0]}><cylinderGeometry args={[.035,.035,2.2,8]}/><meshStandardMaterial color="#e8c98c"/></mesh>
    <mesh position={[0,-2.2,0]}><torusGeometry args={[.14,.043,8,14]}/><meshStandardMaterial color="#f9bd52"/></mesh>
+   <mesh position={[0,-1.55,0]}><boxGeometry args={[.4,1.5,.22]}/><meshBasicMaterial visible={false}/></mesh>
+  </group>)}
+  <group name="v5:cathedral:organ-console" position={[-7,0,-5]}>
+   <Timber position={[0,.69,0]} size={[2.25,1.35,.92]} color="#593528"/>
+   {[60,62,64,65,67,69,71,72].map((midi,index)=><mesh key={midi} position={[(index-3.5)*.23,1.4,0]}
+    onClick={event=>{event.stopPropagation();onOrgan(midi);}}>
+    <boxGeometry args={[.21,.11,.65]}/><meshStandardMaterial color="#fff4dc" roughness={.38}/>
+   </mesh>)}
   </group>
   {/* Exit Cathedral Doors */}
   <mesh position={[0, 2.0, 11.4]} onClick={e => { e.stopPropagation(); onExit(); }}>

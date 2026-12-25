@@ -41,7 +41,7 @@ export function factoryStage(draft:FactoryDraft|null){
  return draft.folds<3?5:6;
 }
 export function giftFromDraft(draft:FactoryDraft,id:string,state:Gift['state']):Gift|null{
- if(factoryStage(draft)!==6)return null;
+ if(factoryStage(draft)!==6||!wrapOptions.some(option=>option===draft.paper)||!hex(draft.ribbon))return null;
  return {id,recipe:draft.recipe,paint:draft.paint,paper:draft.paper,ribbon:draft.ribbon,state};
 }
 export function advanceGift(gift:Gift,action:'queue'|'load'|'unload'|'deliver',station:string|null):Gift{
@@ -94,9 +94,11 @@ export function loadV6(){
   }
   const gifts:Gift[]=[];
   const states=['kept','queued','cargo','unloaded','delivered'] as const;
-  if(Array.isArray(d.gifts))for(const row of d.gifts.slice(-200)){
+  const giftIds=new Set<string>();
+  if(Array.isArray(d.gifts))for(const row of d.gifts){
    const gift=record(row), state=states.find(s=>s===gift.state), id=string(gift.id);
-   if(id&&state&&isRecipe(gift.recipe)&&hex(gift.paint)&&hex(gift.ribbon)&&wrapOptions.some(p=>p===gift.paper)&&!gifts.some(item=>item.id===id)){
+   if(id&&state&&isRecipe(gift.recipe)&&hex(gift.paint)&&hex(gift.ribbon)&&wrapOptions.some(p=>p===gift.paper)&&!giftIds.has(id)){
+    giftIds.add(id);
     gifts.push({id,state,recipe:gift.recipe,paint:gift.paint,ribbon:gift.ribbon,paper:string(gift.paper)});
    }
   }

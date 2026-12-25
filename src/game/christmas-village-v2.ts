@@ -99,7 +99,7 @@ export const villageActivities=[
  {id:'train',...trainStops[0],reach:3.8,label:'Board the Polar Express',icon:'🚂'},
  {id:'train-lake',...trainStops[1],reach:3.8,label:'Board the Polar Express',icon:'🚂'},
  {id:'train-plaza',...trainStops[2],reach:3.8,label:'Board the Polar Express',icon:'🚂'},
- {id:'tunnel-portal',x:-20,z:11.5,reach:5.6,label:'Fly Sleigh Tunnel Dodge',icon:'🚇'},
+ {id:'tunnel-portal',x:-25.6,z:11.9,reach:4.8,label:'Fly the magical sleigh course',icon:'🚇'},
  {id:'sightseeing',x:12,z:-39,reach:3.7,label:'Take a sleigh tour to the falls',icon:'🛷'},
  {id:'event-gift',x:-5.8,z:22.8,reach:3,label:'Open the courier’s parcel',icon:'🎁'},
  {id:'chat-market',x:-45,z:4,reach:3.3,label:'Talk to Maribel',icon:'💬'},
