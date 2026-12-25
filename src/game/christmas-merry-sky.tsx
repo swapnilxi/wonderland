@@ -98,7 +98,7 @@ function buildMerryTexture(): T.CanvasTexture {
  * without obstructing the Grand Tree, Musical Fountain, or plaza star.
  */
 export function StarlightSkyBeacon({
- position = [-5.4, 0, 17.5],
+ position = [4.2, 0, 5.8],
  onActivate,
 }: {
  position?: [number, number, number];
@@ -110,21 +110,21 @@ export function StarlightSkyBeacon({
  const pulseRing = useRef<T.Mesh>(null);
  const plaqueTex = useMemo(() => {
   const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 72;
+  c.width = 384;
+  c.height = 84;
   const ctx = c.getContext('2d')!;
-  ctx.fillStyle = 'rgba(42, 12, 24, 0.86)';
+  ctx.fillStyle = 'rgba(48, 12, 24, 0.92)';
   ctx.beginPath();
-  ctx.roundRect(10, 10, 236, 52, 26);
+  ctx.roundRect(10, 10, 364, 64, 32);
   ctx.fill();
-  ctx.strokeStyle = '#fde68a';
-  ctx.lineWidth = 4;
+  ctx.strokeStyle = '#fde047';
+  ctx.lineWidth = 5;
   ctx.stroke();
-  ctx.fillStyle = '#fff8dc';
+  ctx.fillStyle = '#fff9df';
   ctx.font = 'bold 28px Georgia, serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('✨ Sky Wish', 128, 37);
+  ctx.fillText('Merry Christmas Sky', 192, 43);
   const t = new T.CanvasTexture(c);
   t.colorSpace = T.SRGBColorSpace;
   return t;
@@ -160,26 +160,44 @@ export function StarlightSkyBeacon({
     onActivate();
    }}
   >
-   {/* Subtle pulsing ground ring inviting clicks right from spawn! */}
-   <mesh ref={pulseRing} position={[0, 0.04, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-    <ringGeometry args={[0.92, 1.1, 32]} />
-    <meshBasicMaterial color="#fde047" transparent opacity={0.6} depthWrite={false} />
+   {/* Larger glowing ground ring beside the Grand Christmas Tree */}
+   <mesh ref={pulseRing} position={[0, 0.05, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+    <ringGeometry args={[1.18, 1.44, 36]} />
+    <meshBasicMaterial color="#fde047" transparent opacity={0.7} depthWrite={false} />
    </mesh>
 
-   {/* Snow-dusted stepped stone base */}
-   <mesh position={[0, 0.12, 0]}>
-    <cylinderGeometry args={[0.68, 0.78, 0.24, 10]} />
-    <meshStandardMaterial color="#d8e3ee" roughness={0.8} />
+   {/* Festive crimson-and-gold stepped snow podium */}
+   <mesh position={[0, 0.14, 0]}>
+    <cylinderGeometry args={[0.92, 1.05, 0.28, 16]} />
+    <meshStandardMaterial color="#e6eef5" roughness={0.78} />
    </mesh>
-   <mesh position={[0, 0.34, 0]}>
-    <cylinderGeometry args={[0.42, 0.56, 0.22, 10]} />
-    <meshStandardMaterial color="#5c4755" roughness={0.72} />
+   <mesh position={[0, 0.38, 0]}>
+    <cylinderGeometry args={[0.68, 0.78, 0.24, 16]} />
+    <meshStandardMaterial color="#b91c28" roughness={0.55} />
+   </mesh>
+   <mesh position={[0, 0.51, 0]} rotation={[Math.PI / 2, 0, 0]}>
+    <torusGeometry args={[0.68, 0.045, 8, 24]} />
+    <meshStandardMaterial color="#f4c95d" metalness={0.82} roughness={0.22} />
    </mesh>
 
-   {/* Ornate brushed-gold wishing lantern column (pops cleanly against snow & rear lampposts!) */}
-   <mesh position={[0, 1.18, 0]}>
-    <cylinderGeometry args={[0.095, 0.145, 1.56, 12]} />
-    <meshStandardMaterial color="#b98b34" metalness={0.72} roughness={0.28} />
+   {/* Twin festive mini candy-striped wishing posts flanking the center lantern */}
+   {[-0.64, 0.64].map(px => (
+    <group key={px} position={[px, 0.5, 0]}>
+     <mesh position={[0, 0.48, 0]}>
+      <cylinderGeometry args={[0.055, 0.068, 0.96, 10]} />
+      <meshStandardMaterial color="#d62839" roughness={0.45} />
+     </mesh>
+     <mesh position={[0, 0.98, 0]}>
+      <sphereGeometry args={[0.1, 10, 8]} />
+      <meshBasicMaterial color="#fde047" toneMapped={false} />
+     </mesh>
+    </group>
+   ))}
+
+   {/* Bright brushed-gold wishing lantern column */}
+   <mesh position={[0, 1.24, 0]}>
+    <cylinderGeometry args={[0.11, 0.165, 1.56, 14]} />
+    <meshStandardMaterial color="#e0aa3e" metalness={0.72} roughness={0.24} />
    </mesh>
    <mesh position={[0, 0.92, 0]}>
     <torusGeometry args={[0.135, 0.025, 8, 16]} />
@@ -232,11 +250,11 @@ export function StarlightSkyBeacon({
     })}
    </group>
 
-   <sprite position={[0, 3.65, 0]} scale={[1.95, 0.55, 1]}>
+   <sprite position={[0, 3.85, 0]} scale={[3.05, 0.67, 1]}>
     <spriteMaterial map={plaqueTex} transparent depthWrite={false} toneMapped={false} />
    </sprite>
 
-   <pointLight position={[0, 2.7, 0]} color="#ffd580" intensity={5.2} distance={10} decay={2} />
+   <pointLight position={[0, 2.8, 0]} color="#ffe08a" intensity={6.5} distance={12} decay={2} />
   </group>
  );
 }

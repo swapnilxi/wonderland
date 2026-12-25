@@ -159,7 +159,7 @@ export const villageColliders:Collider[]=[
  {kind:'circle',x:0,z:0,r:2.6},
  {kind:'circle',x:0,z:12.5,r:3.2},
  {kind:'circle',x:11.5,z:-9,r:1.9},
- {kind:'circle',x:-5.4,z:17.5,r:0.68},
+ {kind:'circle',x:4.2,z:5.8,r:1.0},
  // Santa's Workshop main hall
  {kind:'box',x:0,z:-53,hw:10.5,hd:6.2},
  // Bridge-side masonry at the two crystal cavern entrances

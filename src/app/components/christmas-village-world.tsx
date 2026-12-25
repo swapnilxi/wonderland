@@ -1638,7 +1638,7 @@ const ChristmasSceneContent=memo(function ChristmasSceneContent({
   <directionalLight position={[24,14,41]} intensity={skyP.fillIntensity} color={skyP.fillColor}/>
   <VillageSky time={time} boosted={progress.shrineUnlocked||activeCinematic?.id==='observatory-aurora'||activeCinematic?.id==='merry-christmas-sky'} hideDome={tod.current!=='night'} showAurora={skyP.auroraStrength>.04||activeCinematic?.id==='merry-christmas-sky'}/>
   <MerryChristmasSkyShow active={activeCinematic?.id==='merry-christmas-sky'} started={activeCinematic?.started??0}/>
-  <StarlightSkyBeacon position={[-5.4,0,17.5]} onActivate={()=>onStartCinematic('merry-christmas-sky')}/>
+  <StarlightSkyBeacon position={[4.2,0,5.8]} onActivate={()=>onStartCinematic('merry-christmas-sky')}/>
   {showStars&&<Stars radius={157} depth={33} count={quality==='low'?570:1290} factor={2.45*skyP.starOpacity} saturation={.12} fade speed={.45}/>}
   <VillageLandscape compact={quality==='low'||quality==='medium'}><VillagePaths/></VillageLandscape>
   <FrostedPineForest count={treeCount}/>
@@ -2650,7 +2650,7 @@ export function ChristmasVillageExperience({onExit,active=true}:{onExit:()=>void
   }
   put('secret-cabin','Enter Aurora Cabin','🔥',-48,69,4.8);
   put('castle-enter',"Enter Santa's Castle",'🏰',0,-99.5,4.8);
-  put('cin:merry-christmas-sky','Light "Merry Christmas" Sky','✨',-5.4,17.5,5.2);
+  put('cin:merry-christmas-sky','Launch Merry Christmas Sky Show','✨',4.2,5.8,6.2);
   put('cin:observatory-aurora','Gaze through Telescope','🔭',92,-64,12);
   put('cin:festival-fireworks','Launch Festival Fireworks','🎆',84,57.4,5.5);
   put('cin:ski-run','Start Downhill Sled Run','🎿',7,67,5.2);
